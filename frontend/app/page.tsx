@@ -321,7 +321,7 @@ export default function FloodSenseApp() {
                 className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
               >
                 <span>{t.validation}</span>
-                <span className="font-mono tabular-nums text-[var(--text-primary)]">
+                <span className="num-tabular text-[var(--text-primary)]">
                   {fmt(payload.model_metrics.roc_auc, 3)}
                 </span>
               </button>

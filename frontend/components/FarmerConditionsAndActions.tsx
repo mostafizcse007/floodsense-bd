@@ -64,7 +64,7 @@ export default function FarmerConditionsAndActions({
           </div>
           <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{floodShort}</p>
           {topShelter && (
-            <div className="pt-1 border-t border-[var(--border-hairline)] text-[12px] font-mono tabular-nums text-[var(--accent)]">
+            <div className="pt-1 border-t border-[var(--border-hairline)] text-[12px] num-tabular text-[var(--accent)]">
               {lang === "bn" ? topShelter.name_bn : topShelter.name_en} ·{" "}
               {fmt(topShelter.distance_km ?? 0, 1)} km
             </div>
@@ -83,7 +83,7 @@ export default function FarmerConditionsAndActions({
             <span className="text-[16px] font-medium text-[var(--text-primary)]">
               {riverStageLabel}
             </span>
-            <span className="text-[12px] font-mono tabular-nums text-[var(--text-secondary)]">
+            <span className="text-[12px] num-tabular text-[var(--text-secondary)]">
               {fmt(ratio, 2)}×
             </span>
           </div>
@@ -100,7 +100,7 @@ export default function FarmerConditionsAndActions({
             <span>{t.upstreamTile}</span>
             <CloudRain className="w-4 h-4" strokeWidth={1.5} />
           </div>
-          <div className="text-[20px] leading-none font-medium font-mono tabular-nums text-[var(--accent)]">
+          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--accent)]">
             {fmt(flood.upstream_rain_24h, 1)}{" "}
             <span className="text-[12px] font-normal text-[var(--text-secondary)]">mm</span>
           </div>
@@ -114,10 +114,10 @@ export default function FarmerConditionsAndActions({
             <span>{t.humidityDewTile}</span>
             <Droplets className="w-4 h-4" strokeWidth={1.5} />
           </div>
-          <div className="text-[20px] leading-none font-medium font-mono tabular-nums text-[var(--text-primary)]">
+          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
             {fmt(current.humidity)}%
           </div>
-          <div className="text-[12px] font-mono tabular-nums text-[var(--text-secondary)]">
+          <div className="text-[12px] num-tabular text-[var(--text-secondary)]">
             {lang === "bn" ? "শিশির" : "Dew"} {fmt(current.dew_point_c, 1)}°C
           </div>
         </div>
@@ -127,11 +127,11 @@ export default function FarmerConditionsAndActions({
             <span>{t.windGustTile}</span>
             <Wind className="w-4 h-4" strokeWidth={1.5} />
           </div>
-          <div className="text-[20px] leading-none font-medium font-mono tabular-nums text-[var(--text-primary)]">
+          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
             {fmt(current.wind_kmh, 1)}{" "}
             <span className="text-[12px] font-normal text-[var(--text-secondary)]">km/h</span>
           </div>
-          <div className="text-[12px] font-mono tabular-nums text-[var(--text-secondary)]">
+          <div className="text-[12px] num-tabular text-[var(--text-secondary)]">
             {lang === "bn" ? "দমকা" : "Gusts"} {fmt(current.wind_gusts_kmh, 1)} km/h
           </div>
         </div>
@@ -141,7 +141,7 @@ export default function FarmerConditionsAndActions({
             <span>{t.visibilityTile}</span>
             <Eye className="w-4 h-4" strokeWidth={1.5} />
           </div>
-          <div className="text-[20px] leading-none font-medium font-mono tabular-nums text-[var(--text-primary)]">
+          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
             {fmt(current.visibility_km, 1)}{" "}
             <span className="text-[12px] font-normal text-[var(--text-secondary)]">km</span>
           </div>
@@ -161,10 +161,10 @@ export default function FarmerConditionsAndActions({
             <span>{t.airCropTile}</span>
             <CloudFog className="w-4 h-4" strokeWidth={1.5} />
           </div>
-          <div className="text-[20px] leading-none font-medium font-mono tabular-nums text-[var(--text-primary)]">
+          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
             {current.us_aqi !== null ? `AQI ${fmt(current.us_aqi)}` : `ET₀ ${fmt(current.et0_mm, 1)}`}
           </div>
-          <div className="text-[12px] font-mono tabular-nums text-[var(--text-secondary)]">
+          <div className="text-[12px] num-tabular text-[var(--text-secondary)]">
             ET₀ {fmt(current.et0_mm, 1)} mm/d · UV {fmt(current.uv_max, 0)}
           </div>
         </div>

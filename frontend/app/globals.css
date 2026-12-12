@@ -61,8 +61,8 @@
   --color-background: var(--bg-page);
   --color-foreground: var(--text-primary);
   --font-sans: var(--font-geist-sans), var(--font-noto-bengali), system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-bengali: var(--font-noto-bengali), sans-serif;
+  --font-mono: var(--font-geist-mono), var(--font-noto-bengali), ui-monospace, monospace;
+  --font-bengali: var(--font-noto-bengali), var(--font-geist-sans), sans-serif;
 }
 
 body {
@@ -78,6 +78,17 @@ body {
 }
 
 .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.num-tabular {
+  font-family: var(--font-geist-mono), var(--font-noto-bengali), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+html[lang="bn"] .num-tabular,
+html[lang="bn"] .font-mono {
+  font-family: var(--font-noto-bengali), var(--font-geist-mono), var(--font-geist-sans), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
 }
 

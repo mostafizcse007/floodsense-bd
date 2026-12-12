@@ -79,14 +79,14 @@ export default function FarmerHeroCard({
       {/* Main Weather + Flood Hero */}
       <div className="space-y-2.5">
         <div className="flex items-baseline gap-4">
-          <span className="text-[48px] leading-none font-medium font-mono tabular-nums text-[var(--text-primary)]">
+          <span className="text-[48px] leading-none font-medium num-tabular text-[var(--text-primary)]">
             {fmt(current.temp_c, 0)}°
           </span>
           <div>
             <div className="text-[16px] font-medium text-[var(--text-primary)]">
               {lang === "bn" ? current.weather_bn : current.weather_en}
             </div>
-            <div className="text-[13px] text-[var(--text-secondary)] font-mono tabular-nums">
+            <div className="text-[13px] text-[var(--text-secondary)] num-tabular">
               {t.feelsLike} {fmt(current.feels_like_c, 0)}° · {t.highLow}{" "}
               {fmt(current.temp_max_c, 0)}° / {fmt(current.temp_min_c, 0)}°
             </div>
@@ -122,7 +122,7 @@ export default function FarmerHeroCard({
               {t.dailyTab}
             </button>
           </div>
-          <span className="text-[12px] text-[var(--text-muted)] font-mono tabular-nums">
+          <span className="text-[12px] text-[var(--text-muted)] num-tabular">
             {lang === "bn" ? "বৃষ্টি" : "48h rain"} {fmt(flood.forecast_rain_48h, 1)} mm
           </span>
         </div>
@@ -134,16 +134,16 @@ export default function FarmerHeroCard({
                 key={h.time}
                 className="min-w-[68px] flex-1 flex flex-col items-center p-2.5 rounded-xl bg-[var(--bg-page)] border border-[var(--border-hairline)] text-center"
               >
-                <span className="text-[12px] font-mono tabular-nums text-[var(--text-muted)]">
+                <span className="text-[12px] num-tabular text-[var(--text-muted)]">
                   {lang === "bn" ? toBnDigits(h.time) : h.time}
                 </span>
                 <span className="my-2">
                   <WeatherGlyph kind={h.weather_kind} />
                 </span>
-                <span className="text-[14px] font-medium font-mono tabular-nums text-[var(--text-primary)]">
+                <span className="text-[14px] font-medium num-tabular text-[var(--text-primary)]">
                   {fmt(h.temp_c, 0)}°
                 </span>
-                <span className="mt-1 text-[11px] font-mono tabular-nums text-[var(--accent)]">
+                <span className="mt-1 text-[11px] num-tabular text-[var(--accent)]">
                   {fmt(h.precip_prob)}%
                 </span>
               </div>
@@ -171,10 +171,10 @@ export default function FarmerHeroCard({
                   <span className="my-2">
                     <WeatherGlyph kind={d.weather_kind} />
                   </span>
-                  <span className="text-[12px] font-mono tabular-nums text-[var(--text-primary)] whitespace-nowrap">
+                  <span className="text-[12px] num-tabular text-[var(--text-primary)] whitespace-nowrap">
                     {fmt(d.temp_max_c, 0)}° / {fmt(d.temp_min_c, 0)}°
                   </span>
-                  <span className="mt-1 text-[11px] font-mono tabular-nums text-[var(--accent)]">
+                  <span className="mt-1 text-[11px] num-tabular text-[var(--accent)]">
                     {fmt(d.precip_sum_mm, 0)}mm
                   </span>
                 </div>

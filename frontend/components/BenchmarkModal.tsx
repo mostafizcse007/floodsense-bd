@@ -62,13 +62,13 @@ export default function BenchmarkModal({
         <div className="grid grid-cols-4 gap-3">
           <div className="p-3.5 rounded-xl bg-[var(--bg-page)] border border-[var(--border-hairline)]">
             <div className="text-[12px] text-[var(--text-muted)]">ROC-AUC</div>
-            <div className="mt-1 text-[24px] leading-none font-medium font-mono tabular-nums text-[var(--text-primary)]">
+            <div className="mt-1 text-[24px] leading-none font-medium num-tabular text-[var(--text-primary)]">
               {fmt(metrics.roc_auc, 3)}
             </div>
           </div>
           <div className="p-3.5 rounded-xl bg-[var(--bg-page)] border border-[var(--border-hairline)]">
             <div className="text-[12px] text-[var(--text-muted)]">PR-AUC</div>
-            <div className="mt-1 text-[24px] leading-none font-medium font-mono tabular-nums text-[var(--text-primary)]">
+            <div className="mt-1 text-[24px] leading-none font-medium num-tabular text-[var(--text-primary)]">
               {fmt(metrics.pr_auc, 3)}
             </div>
           </div>
@@ -76,13 +76,13 @@ export default function BenchmarkModal({
             <div className="text-[12px] text-[var(--text-muted)]">
               {lang === "bn" ? "রিকল" : "Recall"}
             </div>
-            <div className="mt-1 text-[24px] leading-none font-medium font-mono tabular-nums text-[var(--risk-low)]">
+            <div className="mt-1 text-[24px] leading-none font-medium num-tabular text-[var(--risk-low)]">
               {fmt(metrics.recall * 100, 1)}%
             </div>
           </div>
           <div className="p-3.5 rounded-xl bg-[var(--bg-page)] border border-[var(--border-hairline)]">
             <div className="text-[12px] text-[var(--text-muted)]">F1</div>
-            <div className="mt-1 text-[24px] leading-none font-medium font-mono tabular-nums text-[var(--text-primary)]">
+            <div className="mt-1 text-[24px] leading-none font-medium num-tabular text-[var(--text-primary)]">
               {fmt(metrics.f1, 3)}
             </div>
           </div>
@@ -103,7 +103,7 @@ export default function BenchmarkModal({
             <div>
               <div className="flex justify-between text-[12px] mb-1">
                 <span className="text-[var(--text-primary)]">FloodSense BD</span>
-                <span className="font-mono tabular-nums text-[var(--accent)]">{fmt(prePct, 1)}%</span>
+                <span className="num-tabular text-[var(--accent)]">{fmt(prePct, 1)}%</span>
               </div>
               <div className="h-2 rounded-full bg-[var(--bg-raised)] overflow-hidden">
                 <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${prePct}%` }} />
@@ -114,7 +114,7 @@ export default function BenchmarkModal({
                 <span className="text-[var(--text-muted)]">
                   {lang === "bn" ? "সাধারণ নিয়ম (Persistence)" : "Persistence baseline"}
                 </span>
-                <span className="font-mono tabular-nums text-[var(--text-muted)]">{fmt(persistPrePct, 1)}%</span>
+                <span className="num-tabular text-[var(--text-muted)]">{fmt(persistPrePct, 1)}%</span>
               </div>
               <div className="h-2 rounded-full bg-[var(--bg-raised)] overflow-hidden">
                 <div className="h-full rounded-full bg-[var(--risk-high)]" style={{ width: "2%" }} />
@@ -131,25 +131,25 @@ export default function BenchmarkModal({
             <div className="grid grid-cols-2 gap-2 text-[12px]">
               <div className="p-3 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)]">
                 <div className="text-[var(--text-muted)]">True negatives</div>
-                <div className="mt-1 font-mono tabular-nums font-medium text-[var(--text-primary)]">
+                <div className="mt-1 num-tabular font-medium text-[var(--text-primary)]">
                   {fmt(tn)}
                 </div>
               </div>
               <div className="p-3 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)]">
                 <div className="text-[var(--text-muted)]">False alarms</div>
-                <div className="mt-1 font-mono tabular-nums font-medium text-[var(--risk-medium)]">
+                <div className="mt-1 num-tabular font-medium text-[var(--risk-medium)]">
                   {fmt(fp)}
                 </div>
               </div>
               <div className="p-3 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)]">
                 <div className="text-[var(--text-muted)]">Missed floods</div>
-                <div className="mt-1 font-mono tabular-nums font-medium text-[var(--risk-high)]">
+                <div className="mt-1 num-tabular font-medium text-[var(--risk-high)]">
                   {fmt(fn)}
                 </div>
               </div>
               <div className="p-3 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)]">
                 <div className="text-[var(--text-muted)]">Detected floods</div>
-                <div className="mt-1 font-mono tabular-nums font-medium text-[var(--risk-low)]">
+                <div className="mt-1 num-tabular font-medium text-[var(--risk-low)]">
                   {fmt(tp)}
                 </div>
               </div>
@@ -166,7 +166,7 @@ export default function BenchmarkModal({
                 .map(([feat, val]) => (
                   <div key={feat} className="flex items-center justify-between text-[12px]">
                     <span className="font-mono text-[var(--text-secondary)]">{feat}</span>
-                    <span className="font-mono tabular-nums text-[var(--text-primary)]">
+                    <span className="num-tabular text-[var(--text-primary)]">
                       {fmt(val * 100, 1)}%
                     </span>
                   </div>

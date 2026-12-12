@@ -120,7 +120,7 @@ export default function TelegramAlertCard({
             {lang === "bn" ? "টেলিগ্রাম বট সতর্কতা" : "Telegram bot alerts"}
           </h3>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] font-mono tabular-nums">
+        <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] num-tabular">
           <span
             className={`w-1.5 h-1.5 rounded-full ${
               status?.configured ? "bg-[var(--risk-low)]" : "bg-[var(--risk-medium)]"

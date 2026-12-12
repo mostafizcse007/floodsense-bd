@@ -160,7 +160,7 @@ export default function CrowdsourcedFeed({
                 value={depth}
                 onChange={(e) => setDepth(Number(e.target.value) || 0)}
                 placeholder={t.depthPlaceholder}
-                className="h-8 px-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] font-mono tabular-nums text-[var(--text-primary)]"
+                className="h-8 px-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] num-tabular text-[var(--text-primary)]"
               />
             )}
             <input
@@ -227,14 +227,14 @@ export default function CrowdsourcedFeed({
                   <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{rep.note}</p>
                 )}
                 <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-                  <span className="font-mono tabular-nums">
+                  <span className="num-tabular">
                     {rep.district}
                     {rep.water_depth_cm > 0 ? ` · ${fmt(rep.water_depth_cm)} cm` : ""} · {rep.reporter_name}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleUpvote(rep.id)}
-                    className="inline-flex items-center gap-1.5 h-7 px-2 rounded-[6px] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[var(--text-secondary)] font-mono tabular-nums transition-colors"
+                    className="inline-flex items-center gap-1.5 h-7 px-2 rounded-[6px] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[var(--text-secondary)] num-tabular transition-colors"
                   >
                     <ThumbsUp className="w-3 h-3" strokeWidth={1.5} />
                     <span>{fmt(rep.upvotes)}</span>

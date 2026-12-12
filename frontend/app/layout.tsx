@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 
 const notoBengali = Noto_Sans_Bengali({
   variable: "--font-noto-bengali",
-  subsets: ["bengali"],
+  subsets: ["bengali", "latin"],
   weight: ["400", "500", "600"],
 });
 

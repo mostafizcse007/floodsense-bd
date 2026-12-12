@@ -75,7 +75,7 @@ export default function HydrographChart({
           </p>
         </div>
         {active && (
-          <div className="text-[12px] font-mono tabular-nums text-[var(--text-secondary)]">
+          <div className="text-[12px] num-tabular text-[var(--text-secondary)]">
             <span className="text-[var(--text-muted)]">
               {lang === "bn" ? toBnDigits(active.date.slice(5)) : active.date.slice(5)}
             </span>{" "}
@@ -109,9 +109,9 @@ export default function HydrographChart({
                 x={padL - 8}
                 y={y + 3}
                 textAnchor="end"
-                className="text-[10px] fill-[var(--text-muted)] font-mono tabular-nums"
+                className="text-[10px] fill-[var(--text-muted)] num-tabular"
               >
-                {q >= 1000 ? `${(q / 1000).toFixed(1)}k` : Math.round(q)}
+                {q >= 1000 ? `${fmt(q / 1000, 1)}k` : fmt(Math.round(q))}
               </text>
             </g>
           );
@@ -173,9 +173,9 @@ export default function HydrographChart({
           x={W - padR - 2}
           y={dangerY - 5}
           textAnchor="end"
-          className="text-[10px] fill-[var(--risk-high)] font-mono tabular-nums"
+          className="text-[10px] fill-[var(--risk-high)] num-tabular"
         >
-          {t.danger} {danger >= 1000 ? `${(danger / 1000).toFixed(1)}k` : Math.round(danger)} m³/s
+          {t.danger} {danger >= 1000 ? `${fmt(danger / 1000, 1)}k` : fmt(Math.round(danger))} m³/s
         </text>
 
         <path d={dischargePath} fill="none" stroke="var(--accent)" strokeWidth={1.85} />
@@ -199,9 +199,9 @@ export default function HydrographChart({
                   x={x}
                   y={H - 6}
                   textAnchor="middle"
-                  className="text-[10px] fill-[var(--text-muted)] font-mono tabular-nums"
+                  className="text-[10px] fill-[var(--text-muted)] num-tabular"
                 >
-                  {p.date.slice(5)}
+                  {lang === "bn" ? toBnDigits(p.date.slice(5)) : p.date.slice(5)}
                 </text>
               )}
               <rect

@@ -384,6 +384,7 @@ export default function BangladeshMap({
                 <text
                   y={-7}
                   textAnchor="middle"
+                  className={lang === "bn" ? "font-bn" : "font-sans"}
                   style={{
                     fontSize: "9.5px",
                     fontWeight: isSel ? 600 : 400,
@@ -428,7 +429,7 @@ export default function BangladeshMap({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-[var(--text-primary)]">{hovered.name}</span>
-              <span className="font-mono tabular-nums text-[var(--text-secondary)]">
+              <span className="num-tabular text-[var(--text-secondary)]">
                 {fmt(Math.round(((hovered.card?.probability ?? hovered.snap?.probability) || 0) * 100))}%{" "}
                 {lang === "bn"
                   ? LEVEL_BN[(hovered.card?.level ?? hovered.snap?.level) || "Low"]
@@ -439,7 +440,7 @@ export default function BangladeshMap({
               {hovered.snap && (
                 <div className="flex justify-between">
                   <span>{lang === "bn" ? "তাপমাত্রা" : "Temp"}</span>
-                  <span className="font-mono tabular-nums text-[var(--text-primary)]">
+                  <span className="num-tabular text-[var(--text-primary)]">
                     {fmt(hovered.snap.temp_c, 1)}°C ·{" "}
                     {lang === "bn" ? hovered.snap.weather_bn : hovered.snap.weather_en}
                   </span>
@@ -447,7 +448,7 @@ export default function BangladeshMap({
               )}
               <div className="flex justify-between">
                 <span>{t.dischargeLabel}</span>
-                <span className="font-mono tabular-nums text-[var(--text-primary)]">
+                <span className="num-tabular text-[var(--text-primary)]">
                   {fmt(hovered.card?.telemetry.discharge_m3s ?? hovered.snap?.discharge_m3s ?? 0)} m³/s
                 </span>
               </div>
