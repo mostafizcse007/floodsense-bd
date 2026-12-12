@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
+import hmac
 import os
 from functools import lru_cache
 
@@ -29,6 +32,38 @@ LEVEL_BN_MAP = {"High": "উচ্চ", "Medium": "মাঝারি", "Low": "
 
 def get_bot_token() -> str:
     return os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+
+
+def _link_signing_secret() -> bytes:
+    secret = (
+        os.getenv("ADMIN_API_KEY", "").strip()
+        or get_bot_token()
+        or "floodsense-bd-local-signing-key"
+    )
+    return secret.encode("utf-8")
+
+
+def make_self_test_token(chat_id: str) -> str:
+    """Create an HMAC-signed token bound to a Telegram chat_id for safe self-testing."""
+    payload = base64.urlsafe_b64encode(str(chat_id).encode("utf-8")).decode("ascii").rstrip("=")
+    sig = hmac.new(_link_signing_secret(), payload.encode("ascii"), hashlib.sha256).hexdigest()[:16]
+    return f"fs_{payload}.{sig}"
+
+
+def verify_self_test_token(token: str) -> str | None:
+    """Verify an HMAC-signed self-test token and return its bound chat_id, or None."""
+    raw = (token or "").strip()
+    if not raw.startswith("fs_") or "." not in raw:
+        return None
+    body, sig = raw[3:].split(".", 1)
+    expected = hmac.new(_link_signing_secret(), body.encode("ascii"), hashlib.sha256).hexdigest()[:16]
+    if not hmac.compare_digest(sig, expected):
+        return None
+    padded = body + "=" * (-len(body) % 4)
+    try:
+        return base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+    except Exception:
+        return None
 
 
 @lru_cache(maxsize=1)
@@ -125,6 +160,55 @@ async def send_district_bulletin(
         message_preview=text_bn,
     )
     return res
+
+
+async def send_self_test_alert(
+    district_key: str,
+    model: TrainedModel | None = None,
+    token: str | None = None,
+) -> dict:
+    """Send a single test alert only to a verified self-test token holder, or return a safe preview."""
+    all_64 = {d["key"]: d for d in load_all_64_districts()}
+    if district_key not in all_64:
+        raise KeyError(f"Unknown district '{district_key}'")
+    d = all_64[district_key]
+    pkg = fetch_location_full_package(
+        lat=d["lat"],
+        lon=d["lon"],
+        name_en=d["name_en"],
+        name_bn=d["name_bn"],
+        model=model,
+    )
+    text_bn = format_telegram_bulletin_bn(pkg)
+    cleaned_token = (token or "").strip()
+    if not cleaned_token:
+        return {
+            "delivered": False,
+            "mode": "preview",
+            "requires_token": True,
+            "district": district_key,
+            "message": text_bn,
+        }
+    chat_id = verify_self_test_token(cleaned_token)
+    if not chat_id:
+        raise ValueError("Invalid or unverified Telegram link token. Send /token to @TellFloodBot to get yours.")
+    disp = dispatch_telegram_alert(chat_id, text_bn)
+    log_alert_event(
+        chat_id=chat_id,
+        district=district_key,
+        trigger_type="test_self",
+        flood_level=pkg["flood"]["level"],
+        winter_level=pkg["advisories"]["winter"]["level"],
+        delivered=bool(disp.get("delivered")),
+        message_preview=text_bn,
+    )
+    return {
+        "delivered": bool(disp.get("delivered")),
+        "mode": disp.get("mode", "preview"),
+        "requires_token": False,
+        "district": district_key,
+        "message": text_bn,
+    }
 
 
 async def broadcast_alerts(
@@ -246,9 +330,20 @@ async def handle_telegram_update(update: dict, model: TrainedModel | None = None
     text = (msg.get("text") or "").strip()
     if text.startswith("/start"):
         arg = text[6:].strip()
+        if arg.startswith("district_"):
+            arg = arg[len("district_") :]
         d = _resolve_district(arg or "dhaka")
         register_subscriber(chat_id, d["key"], role="farmer", name=sender_name)
-        return await send_district_bulletin(chat_id, d["key"], model=model, trigger_type="start")
+        res = await send_district_bulletin(chat_id, d["key"], model=model, trigger_type="start")
+        res["self_test_token"] = make_self_test_token(chat_id)
+        return res
+
+    if text.startswith("/token"):
+        tok = make_self_test_token(chat_id)
+        return dispatch_telegram_alert(
+            chat_id,
+            f"আপনার ব্যক্তিগত FloodSense BD টেস্ট টোকেন:\n{tok}\nওয়েবসাইটে 'Send test alert' বক্সে এটি ব্যবহার করতে পারেন।",
+        )
 
     if text.startswith("/set"):
         arg = text[4:].strip()

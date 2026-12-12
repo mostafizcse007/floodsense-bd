@@ -1,17 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Bell, ExternalLink, Loader2, Radio, Send, Trash2, UserPlus } from "lucide-react";
+import { Bell, ExternalLink, Loader2, Send } from "lucide-react";
 import { usePrefs } from "@/components/PreferencesProvider";
-import {
-  broadcastTelegram,
-  dispatchTelegram,
-  getTelegramStatus,
-  getTelegramSubscribers,
-  subscribeTelegram,
-  unsubscribeTelegram,
-} from "@/lib/api";
-import type { TelegramStatus, TelegramSubscriber } from "@/lib/types";
+import { getTelegramStatus, testSelfTelegram } from "@/lib/api";
+import type { TelegramStatus } from "@/lib/types";
 
 interface TelegramAlertCardProps {
   districtKey: string;
@@ -24,18 +17,15 @@ export default function TelegramAlertCard({
 }: TelegramAlertCardProps) {
   const { lang, fmt } = usePrefs();
   const [status, setStatus] = useState<TelegramStatus | null>(null);
-  const [subscribers, setSubscribers] = useState<TelegramSubscriber[]>([]);
-  const [chatId, setChatId] = useState("");
-  const [subName, setSubName] = useState("");
+  const [linkToken, setLinkToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [previewText, setPreviewText] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [st, subs] = await Promise.all([getTelegramStatus(), getTelegramSubscribers()]);
+      const st = await getTelegramStatus();
       setStatus(st);
-      setSubscribers(subs.subscribers);
     } catch {
       // Ignore transient load error
     }
@@ -45,74 +35,50 @@ export default function TelegramAlertCard({
     refresh();
   }, [refresh]);
 
-  async function handleSubscribeAndSend(e: React.FormEvent) {
+  async function handleTestSelf(e: React.FormEvent) {
     e.preventDefault();
-    if (!chatId.trim()) return;
     setBusy(true);
     setFeedback(null);
     setPreviewText(null);
     try {
-      await subscribeTelegram({
-        chat_id: chatId.trim(),
+      const res = await testSelfTelegram({
         district: districtKey,
-        role: "farmer",
-        name: subName.trim() || undefined,
+        token: linkToken.trim() || undefined,
       });
-      const res = await dispatchTelegram({
-        chat_id: chatId.trim(),
-        district: districtKey,
-        role: "farmer",
-      });
-      if (res.message) setPreviewText(res.message);
-      setFeedback(
-        res.delivered
-          ? lang === "bn"
-            ? `${districtName}-এর বাংলা সতর্কবার্তা পাঠানো হয়েছে`
-            : `Registered and sent live Bangla alert to ${res.chat_id}`
-          : lang === "bn"
-          ? `${districtName}-এর জন্য সাবস্ক্রাইব সংরক্ষিত হয়েছে (লাইভ পাঠাতে TELEGRAM_BOT_TOKEN যোগ করুন)`
-          : `Subscribed for ${districtName}. Set TELEGRAM_BOT_TOKEN in .env for live bot delivery.`
-      );
-      setChatId("");
-      setSubName("");
-      await refresh();
+      setPreviewText(res.message);
+      if (res.delivered) {
+        setFeedback(
+          lang === "bn"
+            ? `${districtName}-এর পরীক্ষামূলক সতর্কবার্তা আপনার টেলিগ্রামে পাঠানো হয়েছে।`
+            : `Sent live test alert for ${districtName} to your Telegram.`
+        );
+      } else if (res.requires_token) {
+        setFeedback(
+          lang === "bn"
+            ? `সতর্কবার্তার নমুনা নিচে দেখানো হলো। সরাসরি আপনার টেলিগ্রামে পেতে বটে /token লিখে পাওয়া কোডটি দিন।`
+            : `Preview shown below. Send /token to @${botHandle} on Telegram and paste your code above to receive a live ping.`
+        );
+      } else {
+        setFeedback(
+          lang === "bn"
+            ? `${districtName}-এর সতর্কবার্তা প্রিভিউ প্রস্তুত।`
+            : `Preview generated for ${districtName}.`
+        );
+      }
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : "Failed");
+      setFeedback(err instanceof Error ? err.message : "Failed to send test alert");
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleBroadcast(triggerMode: "alerts_only" | "all") {
-    setBusy(true);
-    setFeedback(null);
-    setPreviewText(null);
-    try {
-      const res = await broadcastTelegram({ trigger_mode: triggerMode });
-      const firstMsg = res.results.find((r) => r.message)?.message;
-      if (firstMsg) setPreviewText(firstMsg);
-      setFeedback(
-        lang === "bn"
-          ? `মোট ${fmt(res.total_subscribers)} গ্রাহকের মধ্যে ${fmt(res.dispatched)} জনকে বার্তা ${res.bot_configured ? "পাঠানো হয়েছে" : "প্রস্তুত করা হয়েছে"}`
-          : `Dispatched ${res.dispatched} of ${res.total_subscribers} subscribers (${res.skipped_normal} skipped normal)`
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRemove(id: string) {
-    await unsubscribeTelegram(id);
-    await refresh();
-  }
-
-  const deepLink = status?.username
-    ? `https://t.me/${status.username}?start=${encodeURIComponent(districtKey)}`
-    : null;
+  const botHandle = status?.username || "TellFloodBot";
+  const deepLink = `https://t.me/${botHandle}?start=district_${encodeURIComponent(districtKey)}`;
+  const subCount = status?.subscriber_count ?? 0;
 
   return (
     <div className="rounded-xl surface-card p-4 space-y-3.5">
-      {/* Header */}
+      {/* Header with aggregate subscriber count only */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Bell className="w-4 h-4 text-[var(--accent)]" strokeWidth={1.5} />
@@ -126,125 +92,67 @@ export default function TelegramAlertCard({
               status?.configured ? "bg-[var(--risk-low)]" : "bg-[var(--risk-medium)]"
             }`}
           />
-          {status?.configured
-            ? `@${status.username || "bot"} · ${fmt(status.subscriber_count)}`
-            : lang === "bn"
-            ? `প্রিভিউ মোড · ${fmt(subscribers.length)} গ্রাহক`
-            : `Preview · ${subscribers.length} subscribers`}
+          {lang === "bn"
+            ? `@${botHandle} · ${fmt(subCount)} জন গ্রাহক`
+            : `@${botHandle} · ${fmt(subCount)} subscribers`}
         </span>
       </div>
 
-      {/* Deep-link / Bot command hint */}
-      <div className="p-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
-        <div className="text-[var(--text-secondary)]">
-          {deepLink ? (
-            <span>
-              {lang === "bn"
-                ? `${districtName}-এর সতর্কতা পেতে টেলিগ্রামে বট চালু করুন:`
-                : `Subscribe directly in Telegram for ${districtName}:`}
-            </span>
-          ) : (
-            <span className="font-mono text-[11.5px]">
-              /start {districtKey} · /weather {districtKey}
-            </span>
-          )}
+      {/* Public Subscribe on Telegram Deep-Link CTA */}
+      <div className="p-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5 text-[12px]">
+          <div className="font-medium text-[var(--text-primary)]">
+            {lang === "bn"
+              ? `${districtName}-এর স্বয়ংক্রিয় সতর্কতা পান`
+              : `Get automatic alerts for ${districtName}`}
+          </div>
+          <div className="text-[var(--text-muted)]">
+            {lang === "bn"
+              ? "বটে Start চাপলেই এই জেলার বন্যা, বৃষ্টি ও শীতের বার্তা চালু হবে।"
+              : "Tap Start in Telegram to subscribe with zero personal info stored publicly."}
+          </div>
         </div>
 
-        {deepLink && (
-          <a
-            href={deepLink}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--accent)] hover:opacity-90"
-          >
-            <span>{lang === "bn" ? "টেলিগ্রামে খুলুন" : "Open in Telegram"}</span>
-            <ExternalLink className="w-3 h-3" strokeWidth={1.5} />
-          </a>
-        )}
+        <a
+          href={deepLink}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] text-[12px] font-medium hover:opacity-90 transition-opacity shrink-0"
+        >
+          <span>{lang === "bn" ? "টেলিগ্রামে সাবস্ক্রাইব করুন" : "Subscribe on Telegram"}</span>
+          <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
+        </a>
       </div>
 
-      {/* Subscribe + Instant Test Send Form */}
-      <form onSubmit={handleSubscribeAndSend} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+      {/* Safe Self-Test Flow */}
+      <form onSubmit={handleTestSelf} className="flex flex-col sm:flex-row gap-2">
         <input
           type="text"
-          value={chatId}
-          onChange={(e) => setChatId(e.target.value)}
-          placeholder={lang === "bn" ? "টেলিগ্রাম Chat ID বা @username" : "Telegram chat ID"}
-          className="sm:col-span-5 h-9 px-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-        />
-        <input
-          type="text"
-          value={subName}
-          onChange={(e) => setSubName(e.target.value)}
-          placeholder={lang === "bn" ? "নাম (ঐচ্ছিক)" : "Name (optional)"}
-          className="sm:col-span-3 h-9 px-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+          value={linkToken}
+          onChange={(e) => setLinkToken(e.target.value)}
+          placeholder={
+            lang === "bn"
+              ? "বট /token কোড (ঐচ্ছিক, খালি রাখলে প্রিভিউ)"
+              : "Your /token link code (optional for live DM)"
+          }
+          aria-label="Telegram self-test token"
+          className="flex-1 h-9 px-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
         />
         <button
           type="submit"
-          disabled={busy || !chatId.trim()}
-          className="sm:col-span-4 inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] text-[12px] font-medium disabled:opacity-40 transition-opacity hover:opacity-90"
+          disabled={busy}
+          className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-[var(--bg-raised)] hover:bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-primary)] disabled:opacity-40 transition-colors shrink-0"
         >
           {busy ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
           ) : (
-            <UserPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <Send className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.5} />
           )}
-          <span>{lang === "bn" ? "সাবস্ক্রাইব ও পাঠান" : "Subscribe & send"}</span>
+          <span>
+            {lang === "bn" ? "আমার টেলিগ্রামে টেস্ট পাঠান" : "Send test alert to my Telegram"}
+          </span>
         </button>
       </form>
-
-      {/* Broadcast & Subscribers List */}
-      {subscribers.length > 0 && (
-        <div className="pt-2 border-t border-[var(--border-hairline)] space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[12px] text-[var(--text-muted)]">
-              {lang === "bn" ? "নিবন্ধিত তালিকা" : "Subscribed farmers"}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleBroadcast("alerts_only")}
-                disabled={busy}
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[11.5px] font-medium text-[var(--text-primary)]"
-              >
-                <Radio className="w-3 h-3 text-[var(--accent)]" strokeWidth={1.5} />
-                <span>{lang === "bn" ? "সতর্কতা ব্রডকাস্ট" : "Broadcast alerts"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBroadcast("all")}
-                disabled={busy}
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[11.5px] text-[var(--text-secondary)]"
-              >
-                <Send className="w-3 h-3" strokeWidth={1.5} />
-                <span>{lang === "bn" ? "সবাইকে পাঠান" : "Send daily to all"}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="max-h-28 overflow-y-auto divide-y divide-[var(--border-hairline)]">
-            {subscribers.map((s) => (
-              <div
-                key={s.chat_id}
-                className="py-1.5 flex items-center justify-between text-[12px]"
-              >
-                <span className="text-[var(--text-primary)] font-mono">
-                  {s.name || s.chat_id}{" "}
-                  <span className="text-[var(--text-muted)] font-sans">· {s.district}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleRemove(s.chat_id)}
-                  aria-label="Remove subscriber"
-                  className="p-1 text-[var(--text-muted)] hover:text-[var(--risk-high)]"
-                >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {feedback && <p className="text-[12px] text-[var(--text-secondary)]">{feedback}</p>}
 

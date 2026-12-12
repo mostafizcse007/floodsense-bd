@@ -7,9 +7,12 @@ Run locally with:
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import sys
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -19,7 +22,7 @@ from typing import Literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -47,6 +50,7 @@ from floodsense.telegram_bot import (
     get_bot_token,
     handle_telegram_update,
     send_district_bulletin,
+    send_self_test_alert,
     telegram_polling_loop,
 )
 from floodsense.weather_suite import (
@@ -189,6 +193,11 @@ class TelegramBroadcastRequest(BaseModel):
     trigger_mode: Literal["alerts_only", "all"] = "alerts_only"
 
 
+class TelegramTestSelfRequest(BaseModel):
+    district: str
+    token: str | None = Field(default=None, max_length=256)
+
+
 class FFWCIngestRequest(BaseModel):
     district: str
     water_level_mpwd: float = Field(ge=-5.0, le=100.0)
@@ -196,7 +205,32 @@ class FFWCIngestRequest(BaseModel):
     source: str = "BWDB/FFWC Operator Bulletin"
 
 
-# ---- Helpers --------------------------------------------------------------------------
+# ---- Helpers & Security ---------------------------------------------------------------
+
+_RATE_LIMIT_WINDOW_SEC = 60.0
+_RATE_LIMIT_MAX_CALLS = 5
+_TEST_SELF_HITS: dict[str, deque[float]] = defaultdict(deque)
+
+
+def require_admin(x_admin_key: str | None = Header(default=None, alias="X-Admin-Key")) -> None:
+    """Verify constant-time X-Admin-Key header for privileged Telegram management endpoints."""
+    expected = os.getenv("ADMIN_API_KEY", "").strip()
+    provided = (x_admin_key or "").strip()
+    if not expected or not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized: valid X-Admin-Key required")
+
+
+def _enforce_test_self_rate_limit(request: Request) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    key = forwarded or client_ip
+    now = time.monotonic()
+    bucket = _TEST_SELF_HITS[key]
+    while bucket and now - bucket[0] > _RATE_LIMIT_WINDOW_SEC:
+        bucket.popleft()
+    if len(bucket) >= _RATE_LIMIT_MAX_CALLS:
+        raise HTTPException(status_code=429, detail="Too many test-alert requests; wait a minute.")
+    bucket.append(now)
 
 
 def _build_live_payload(force_refresh: bool = False) -> dict:
@@ -634,11 +668,17 @@ def get_telegram_status():
 
 
 @app.get("/api/telegram/subscribers")
-def get_telegram_subscribers():
+def get_telegram_subscribers_count():
+    """Public aggregate count only; never returns subscriber names or chat IDs."""
+    return {"subscriber_count": len(load_subscribers())}
+
+
+@app.get("/api/telegram/admin/subscribers", dependencies=[Depends(require_admin)])
+def get_telegram_subscribers_admin():
     return {"subscribers": load_subscribers()}
 
 
-@app.post("/api/telegram/subscribe")
+@app.post("/api/telegram/subscribe", dependencies=[Depends(require_admin)])
 def subscribe_telegram(req: TelegramSubscribeRequest):
     all_64 = {d["key"] for d in load_all_64_districts()}
     if req.district not in all_64:
@@ -646,15 +686,16 @@ def subscribe_telegram(req: TelegramSubscribeRequest):
     return register_subscriber(req.chat_id, req.district, req.role, name=req.name)
 
 
-@app.delete("/api/telegram/subscribe/{chat_id}")
-def unsubscribe_telegram(chat_id: str):
-    removed = unregister_subscriber(chat_id)
+@app.delete("/api/telegram/subscribers/{subscriber_id}", dependencies=[Depends(require_admin)])
+@app.delete("/api/telegram/subscribe/{subscriber_id}", dependencies=[Depends(require_admin)])
+def unsubscribe_telegram(subscriber_id: str):
+    removed = unregister_subscriber(subscriber_id)
     if not removed:
-        raise HTTPException(status_code=404, detail=f"Subscriber '{chat_id}' not found")
-    return {"unsubscribed": chat_id}
+        raise HTTPException(status_code=404, detail=f"Subscriber '{subscriber_id}' not found")
+    return {"unsubscribed": subscriber_id}
 
 
-@app.post("/api/telegram/dispatch")
+@app.post("/api/telegram/dispatch", dependencies=[Depends(require_admin)])
 async def send_telegram(req: TelegramDispatchRequest):
     all_64 = {d["key"] for d in load_all_64_districts()}
     if req.district not in all_64:
@@ -666,11 +707,35 @@ async def send_telegram(req: TelegramDispatchRequest):
     )
 
 
-@app.post("/api/telegram/broadcast")
+@app.post("/api/telegram/test-self")
+async def test_self_telegram(req: TelegramTestSelfRequest, request: Request):
+    """Rate-limited public self-test endpoint sending only to a verified link token owner or returning a preview."""
+    _enforce_test_self_rate_limit(request)
+    try:
+        return await send_self_test_alert(
+            district_key=req.district,
+            model=get_model(),
+            token=req.token,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/telegram/broadcast", dependencies=[Depends(require_admin)])
 async def run_telegram_broadcast(req: TelegramBroadcastRequest):
     return await broadcast_alerts(
         model=get_model(),
         trigger_mode=req.trigger_mode,
+    )
+
+
+@app.post("/api/telegram/send-daily", dependencies=[Depends(require_admin)])
+async def send_daily_telegram_broadcast():
+    return await broadcast_alerts(
+        model=get_model(),
+        trigger_mode="all",
     )
 
 

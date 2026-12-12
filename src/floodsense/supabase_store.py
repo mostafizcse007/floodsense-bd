@@ -287,7 +287,7 @@ def sb_list_alert_logs(limit: int = 50) -> list[dict]:
         "GET",
         "alert_logs",
         params={
-            "select": "id,chat_id,district,trigger_type,flood_level,winter_level,delivered,created_at",
+            "select": "id,district,trigger_type,flood_level,winter_level,delivered,created_at",
             "order": "created_at.desc",
             "limit": str(max(1, min(limit, 200))),
         },

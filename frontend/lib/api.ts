@@ -154,48 +154,39 @@ export const simulateDistrict = (body: {
     body: JSON.stringify(body),
   });
 
-export const dispatchTelegram = (body: {
-  chat_id: string;
-  district: string;
-  role: AlertRole;
-}) =>
+export const getTelegramStatus = () => apiFetch<TelegramStatus>("/api/telegram/status");
+
+export const getTelegramSubscriberCount = () =>
+  apiFetch<{ subscriber_count: number }>("/api/telegram/subscribers");
+
+export const testSelfTelegram = (body: { district: string; token?: string }) =>
   apiFetch<{
     delivered: boolean;
     mode: string;
-    reason?: string;
-    chat_id: string;
-    message?: string;
-  }>("/api/telegram/dispatch", {
+    requires_token: boolean;
+    district: string;
+    message: string;
+  }>("/api/telegram/test-self", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
-export const getTelegramStatus = () => apiFetch<TelegramStatus>("/api/telegram/status");
-
-export const getTelegramSubscribers = () =>
-  apiFetch<{ subscribers: TelegramSubscriber[] }>("/api/telegram/subscribers");
-
-export const subscribeTelegram = (body: {
-  chat_id: string;
-  district: string;
-  role?: AlertRole;
-  name?: string;
-}) =>
-  apiFetch<TelegramSubscriber>("/api/telegram/subscribe", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+export const getAdminTelegramSubscribers = (adminKey: string) =>
+  apiFetch<{ subscribers: TelegramSubscriber[] }>("/api/telegram/admin/subscribers", {
+    headers: { "X-Admin-Key": adminKey },
   });
 
-export const unsubscribeTelegram = (chatId: string) =>
-  apiFetch<{ unsubscribed: string }>(`/api/telegram/subscribe/${encodeURIComponent(chatId)}`, {
+export const unsubscribeAdminTelegram = (chatId: string, adminKey: string) =>
+  apiFetch<{ unsubscribed: string }>(`/api/telegram/subscribers/${encodeURIComponent(chatId)}`, {
     method: "DELETE",
+    headers: { "X-Admin-Key": adminKey },
   });
 
-export const broadcastTelegram = (body: {
-  trigger_mode: "alerts_only" | "all";
-}) =>
+export const broadcastAdminTelegram = (
+  body: { trigger_mode: "alerts_only" | "all" },
+  adminKey: string
+) =>
   apiFetch<{
     total_subscribers: number;
     dispatched: number;
@@ -204,6 +195,20 @@ export const broadcastTelegram = (body: {
     results: { chat_id: string; district: string; status: string; message?: string }[];
   }>("/api/telegram/broadcast", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Admin-Key": adminKey,
+    },
     body: JSON.stringify(body),
+  });
+
+export const sendDailyAdminTelegram = (adminKey: string) =>
+  apiFetch<{
+    total_subscribers: number;
+    dispatched: number;
+    skipped_normal: number;
+    bot_configured: boolean;
+  }>("/api/telegram/send-daily", {
+    method: "POST",
+    headers: { "X-Admin-Key": adminKey },
   });

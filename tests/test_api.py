@@ -148,36 +148,76 @@ def test_nationwide_64_districts_and_search_and_location():
 
 
 def test_telegram_status_subscribe_broadcast_and_webhook(tmp_path, monkeypatch):
+    import api.main as main_mod
     import floodsense.alerts as alerts_mod
 
     monkeypatch.setattr(alerts_mod, "SUBSCRIBERS_PATH", tmp_path / "subs.json")
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.setenv("ADMIN_API_KEY", "test-secret-admin-key-1234")
+    main_mod._TEST_SELF_HITS.clear()
 
-    st = client.get("/api/telegram/status")
-    assert st.status_code == 200
-    assert st.json()["configured"] is False
+    # Unauthenticated protected calls must return 401
+    assert client.get("/api/telegram/admin/subscribers").status_code == 401
+    assert client.post("/api/telegram/broadcast", json={"trigger_mode": "all"}).status_code == 401
+    assert client.post("/api/telegram/send-daily").status_code == 401
+    assert client.delete("/api/telegram/subscribers/999888").status_code == 401
+    assert client.post("/api/telegram/broadcast", headers={"X-Admin-Key": "wrong"}, json={"trigger_mode": "all"}).status_code == 401
+
+    headers = {"X-Admin-Key": "test-secret-admin-key-1234"}
 
     sub = client.post(
         "/api/telegram/subscribe",
-        json={"chat_id": "999888", "district": "rajshahi", "role": "farmer", "name": "Karim"},
+        headers=headers,
+        json={"chat_id": "999888", "district": "rajshahi", "role": "farmer", "name": "Karim Secret"},
     )
     assert sub.status_code == 200
     assert sub.json()["district"] == "rajshahi"
 
+    # Public endpoints must never leak subscriber names or chat IDs
+    st = client.get("/api/telegram/status")
+    assert st.status_code == 200
+    assert st.json()["configured"] is False
+    assert st.json()["subscriber_count"] == 1
+    assert "Karim" not in st.text
+    assert "999888" not in st.text
+
+    pub_subs = client.get("/api/telegram/subscribers")
+    assert pub_subs.status_code == 200
+    assert pub_subs.json() == {"subscriber_count": 1}
+
     bc = client.post(
         "/api/telegram/broadcast",
+        headers=headers,
         json={"trigger_mode": "all"},
     )
     assert bc.status_code == 200
     assert bc.json()["total_subscribers"] == 1
     assert bc.json()["dispatched"] == 1
 
+    daily = client.post("/api/telegram/send-daily", headers=headers)
+    assert daily.status_code == 200
+    assert daily.json()["dispatched"] == 1
+
+    # Webhook handles both /start district_<slug> and /start <slug>
     wh = client.post(
         "/api/telegram/webhook",
-        json={"message": {"chat": {"id": 777666, "first_name": "Rahim"}, "text": "/start sunamganj"}},
+        json={"message": {"chat": {"id": 777666, "first_name": "Rahim"}, "text": "/start district_sunamganj"}},
     )
     assert wh.status_code == 200
     assert wh.json()["district"] == "sunamganj"
+    token = wh.json()["self_test_token"]
 
-    unsub = client.delete("/api/telegram/subscribe/999888")
+    # Verified test-self succeeds, tampered token fails 400, preview works, rate limit trips 429
+    ts_ok = client.post("/api/telegram/test-self", json={"district": "sylhet", "token": token})
+    assert ts_ok.status_code == 200
+    assert ts_ok.json()["district"] == "sylhet"
+
+    ts_bad = client.post("/api/telegram/test-self", json={"district": "sylhet", "token": "fs_tampered.bad"})
+    assert ts_bad.status_code == 400
+
+    for _ in range(3):
+        assert client.post("/api/telegram/test-self", json={"district": "dhaka"}).status_code == 200
+    assert client.post("/api/telegram/test-self", json={"district": "dhaka"}).status_code == 429
+
+    unsub = client.delete("/api/telegram/subscribers/999888", headers=headers)
     assert unsub.status_code == 200
