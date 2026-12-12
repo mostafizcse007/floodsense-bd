@@ -23,7 +23,7 @@ from typing import Literal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -492,7 +492,8 @@ def health():
 
 
 @app.get("/api/geojson")
-def bangladesh_geojson():
+def bangladesh_geojson(response: Response):
+    response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
     return get_geojson()
 
 
@@ -654,7 +655,8 @@ def get_replay_event(event_id: str, date: str | None = Query(default=None)):
 
 
 @app.get("/api/shelters")
-def get_shelters(district: str | None = Query(default=None)):
+def get_shelters(response: Response, district: str | None = Query(default=None)):
+    response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
     items = [s for s in SHELTERS if district is None or s.district == district]
     return [
         {
@@ -838,7 +840,8 @@ async def telegram_webhook(update: dict):
 
 
 @app.get("/api/dem-grid")
-def dem_flood_grid():
+def dem_flood_grid(response: Response):
+    response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
     return get_dem_grid()
 
 

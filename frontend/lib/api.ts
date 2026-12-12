@@ -27,8 +27,8 @@ const API_BASE =
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
     cache: "no-store",
+    ...init,
   });
   if (!res.ok) {
     const text = await res.text();
@@ -37,9 +37,11 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export const getGeoJSON = () => apiFetch<GeoJSONCollection>("/api/geojson");
+export const getGeoJSON = () =>
+  apiFetch<GeoJSONCollection>("/api/geojson", { cache: "force-cache" });
 
-export const getDemGrid = () => apiFetch<DemGrid>("/api/dem-grid");
+export const getDemGrid = () =>
+  apiFetch<DemGrid>("/api/dem-grid", { cache: "force-cache" });
 
 export const getFFWCStations = () => apiFetch<FFWCStation[]>("/api/ffwc/stations");
 
@@ -94,7 +96,8 @@ export const getReplayData = (eventId: string, date?: string, signal?: AbortSign
 
 export const getShelters = (district?: string) =>
   apiFetch<Shelter[]>(
-    `/api/shelters${district ? `?district=${encodeURIComponent(district)}` : ""}`
+    `/api/shelters${district ? `?district=${encodeURIComponent(district)}` : ""}`,
+    { cache: "force-cache" }
   );
 
 export const getReports = (district?: string) =>

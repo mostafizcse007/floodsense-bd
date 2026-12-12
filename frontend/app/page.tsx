@@ -263,6 +263,10 @@ export default function FloodSenseApp() {
   const modeAbortRef = useRef<AbortController | null>(null);
   const placeAbortRef = useRef<AbortController | null>(null);
   const simAbortRef = useRef<AbortController | null>(null);
+  const hasLocationPkgRef = useRef(false);
+  const hasLivePayloadRef = useRef(false);
+  const gpsMessagesRef = useRef({ denied: t.gpsDenied, outside: t.gpsOutsideBd });
+  gpsMessagesRef.current = { denied: t.gpsDenied, outside: t.gpsOutsideBd };
 
   const refreshReports = useCallback(async () => {
     const r = await getReports();
@@ -283,7 +287,9 @@ export default function FloodSenseApp() {
       placeAbortRef.current = controller;
       setShockMm(0);
       setSimResult(null);
-      setIsSwitchingPlace(true);
+      if (hasLocationPkgRef.current) {
+        setIsSwitchingPlace(true);
+      }
 
       if (switchToLive) {
         modeAbortRef.current?.abort();
@@ -299,6 +305,7 @@ export default function FloodSenseApp() {
         const pkg = await getLocationPackage(lat, lon, nameEn, nameBn, controller.signal);
         if (controller.signal.aborted) return;
         const resolvedKey = districtKey || pkg.location.nearest_district;
+        hasLocationPkgRef.current = true;
         setView((prev) => ({
           ...prev,
           mode: switchToLive ? "live" : prev.mode,
@@ -314,7 +321,8 @@ export default function FloodSenseApp() {
         if ((err as Error)?.name === "AbortError") return;
         const cached = readOfflineSnapshot();
         const offlineNow = typeof navigator !== "undefined" && !navigator.onLine;
-        if (cached && (offlineNow || !view.locationPkg)) {
+        if (cached && (offlineNow || !hasLocationPkgRef.current)) {
+          hasLocationPkgRef.current = true;
           setIsOffline(offlineNow);
           setUsingOfflineCache(true);
           setView((prev) => ({
@@ -337,16 +345,26 @@ export default function FloodSenseApp() {
         }
       }
     },
-    [view.locationPkg]
+    []
   );
 
   const detectGpsLocation = useCallback(
-    (silentOnDeny = false) => {
+    async (silentOnDeny = false) => {
       if (typeof window === "undefined" || !("geolocation" in navigator)) {
-        if (!silentOnDeny) setGpsBanner(t.gpsDenied);
+        if (!silentOnDeny) setGpsBanner(gpsMessagesRef.current.denied);
         return;
       }
-      setDetectingGps(true);
+      if (silentOnDeny && "permissions" in navigator) {
+        try {
+          const perm = await navigator.permissions.query({ name: "geolocation" });
+          if (perm.state !== "granted") {
+            return;
+          }
+        } catch {
+          return;
+        }
+      }
+      if (!silentOnDeny) setDetectingGps(true);
       navigator.geolocation.getCurrentPosition(
         async (pos) => {
           const { latitude, longitude } = pos.coords;
@@ -355,19 +373,21 @@ export default function FloodSenseApp() {
           if (insideBd) {
             await loadPlace(latitude, longitude, undefined, undefined, undefined, !silentOnDeny);
           } else {
-            if (!silentOnDeny) setGpsBanner(t.gpsOutsideBd);
+            if (!silentOnDeny) setGpsBanner(gpsMessagesRef.current.outside);
             await loadPlace(23.8103, 90.4125, "Dhaka", "ঢাকা", "dhaka", !silentOnDeny);
           }
-          setDetectingGps(false);
+          if (!silentOnDeny) setDetectingGps(false);
         },
         () => {
-          setDetectingGps(false);
-          if (!silentOnDeny) setGpsBanner(t.gpsDenied);
+          if (!silentOnDeny) {
+            setDetectingGps(false);
+            setGpsBanner(gpsMessagesRef.current.denied);
+          }
         },
         { timeout: 5000, maximumAge: 300000 }
       );
     },
-    [loadPlace, t.gpsDenied, t.gpsOutsideBd]
+    [loadPlace]
   );
 
   const loadLive = useCallback(async (force = false) => {
@@ -383,6 +403,7 @@ export default function FloodSenseApp() {
         getBdSnapshot(force, controller.signal),
       ]);
       if (controller.signal.aborted) return;
+      hasLivePayloadRef.current = true;
       setView((prev) => ({
         ...prev,
         livePayload: live,
@@ -395,7 +416,8 @@ export default function FloodSenseApp() {
       if ((err as Error)?.name === "AbortError") return;
       const cached = readOfflineSnapshot();
       const offlineNow = typeof navigator !== "undefined" && !navigator.onLine;
-      if (cached && (offlineNow || !view.livePayload)) {
+      if (cached && (offlineNow || !hasLivePayloadRef.current)) {
+        hasLivePayloadRef.current = true;
         setIsOffline(offlineNow);
         setUsingOfflineCache(true);
         setView((prev) => ({
@@ -413,7 +435,7 @@ export default function FloodSenseApp() {
         setLoading(false);
       }
     }
-  }, [view.livePayload]);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -695,7 +717,7 @@ export default function FloodSenseApp() {
     ? "ঢাকা"
     : "Dhaka";
 
-  const isUpdating = isSwitchingPlace || (loading && Boolean(activePkg));
+  const isUpdating = isSwitchingPlace || (loading && view.mode === "replay_2022");
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
