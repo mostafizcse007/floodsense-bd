@@ -76,8 +76,19 @@ export default function PlaceSearchBar({
         setHighlightIdx(-1);
       }
     }
+    function handleDocKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpen(false);
+        setHighlightIdx(-1);
+        inputRef.current?.blur();
+      }
+    }
     document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleDocKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleDocKeyDown, true);
+    };
   }, []);
 
   useEffect(() => {
@@ -132,6 +143,8 @@ export default function PlaceSearchBar({
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
       setOpen(false);
       setHighlightIdx(-1);
       inputRef.current?.blur();
