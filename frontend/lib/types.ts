@@ -323,7 +323,6 @@ export interface LocationPackage {
   advisories: {
     winter: { level: RiskLevel; en: string; bn: string };
     spray: { status: string; en: string; bn: string };
-    voice_bn: string;
   };
   hourly_strip: HourlyPoint[];
   daily_forecast: DailyWeatherPoint[];

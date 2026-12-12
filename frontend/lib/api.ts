@@ -154,25 +154,10 @@ export const simulateDistrict = (body: {
     body: JSON.stringify(body),
   });
 
-export async function fetchBanglaVoiceUrl(
-  text_bn: string,
-  voice: "bn-BD-NabanitaNeural" | "bn-BD-PradeepNeural" = "bn-BD-NabanitaNeural"
-): Promise<string> {
-  const res = await fetch(`${API_BASE}/api/alerts/voice`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text_bn, voice }),
-  });
-  if (!res.ok) throw new Error("Bangla voice synthesis failed");
-  const blob = await res.blob();
-  return URL.createObjectURL(blob);
-}
-
 export const dispatchTelegram = (body: {
   chat_id: string;
   district: string;
   role: AlertRole;
-  include_voice: boolean;
 }) =>
   apiFetch<{
     delivered: boolean;
@@ -180,7 +165,6 @@ export const dispatchTelegram = (body: {
     reason?: string;
     chat_id: string;
     message?: string;
-    voice_sent?: boolean;
   }>("/api/telegram/dispatch", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -211,7 +195,6 @@ export const unsubscribeTelegram = (chatId: string) =>
 
 export const broadcastTelegram = (body: {
   trigger_mode: "alerts_only" | "all";
-  include_voice: boolean;
 }) =>
   apiFetch<{
     total_subscribers: number;

@@ -150,7 +150,7 @@ def test_telegram_status_subscribe_broadcast_and_webhook(tmp_path, monkeypatch):
 
     bc = client.post(
         "/api/telegram/broadcast",
-        json={"trigger_mode": "all", "include_voice": False},
+        json={"trigger_mode": "all"},
     )
     assert bc.status_code == 200
     assert bc.json()["total_subscribers"] == 1

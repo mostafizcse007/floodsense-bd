@@ -88,7 +88,6 @@ function replayCardToPackage(card: DistrictCard): LocationPackage {
         en: "Avoid spraying fertilizer or pesticides during heavy monsoon rain.",
         bn: "ভারী বৃষ্টির মধ্যে সার বা কীটনাশক স্প্রে করবেন না।",
       },
-      voice_bn: card.role_alerts.farmer.bn,
     },
     hourly_strip: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22].map((hr) => ({
       time: `${String(hr).padStart(2, "0")}:00`,

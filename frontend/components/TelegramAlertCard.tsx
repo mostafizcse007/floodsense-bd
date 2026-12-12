@@ -62,14 +62,13 @@ export default function TelegramAlertCard({
         chat_id: chatId.trim(),
         district: districtKey,
         role: "farmer",
-        include_voice: true,
       });
       if (res.message) setPreviewText(res.message);
       setFeedback(
         res.delivered
           ? lang === "bn"
-            ? `${districtName}-এর বাংলা বার্তা ও অডিও পাঠানো হয়েছে`
-            : `Registered and sent live Bangla text + voice to ${res.chat_id}`
+            ? `${districtName}-এর বাংলা সতর্কবার্তা পাঠানো হয়েছে`
+            : `Registered and sent live Bangla alert to ${res.chat_id}`
           : lang === "bn"
           ? `${districtName}-এর জন্য সাবস্ক্রাইব সংরক্ষিত হয়েছে (লাইভ পাঠাতে TELEGRAM_BOT_TOKEN যোগ করুন)`
           : `Subscribed for ${districtName}. Set TELEGRAM_BOT_TOKEN in .env for live bot delivery.`
@@ -89,7 +88,7 @@ export default function TelegramAlertCard({
     setFeedback(null);
     setPreviewText(null);
     try {
-      const res = await broadcastTelegram({ trigger_mode: triggerMode, include_voice: true });
+      const res = await broadcastTelegram({ trigger_mode: triggerMode });
       const firstMsg = res.results.find((r) => r.message)?.message;
       if (firstMsg) setPreviewText(firstMsg);
       setFeedback(
@@ -118,7 +117,7 @@ export default function TelegramAlertCard({
         <div className="flex items-center gap-2">
           <Bell className="w-4 h-4 text-[var(--accent)]" strokeWidth={1.5} />
           <h3 className="text-[13px] font-medium text-[var(--text-primary)]">
-            {lang === "bn" ? "টেলিগ্রাম বট সতর্কতা (বাংলা টেক্সট ও অডিও)" : "Telegram bot alerts"}
+            {lang === "bn" ? "টেলিগ্রাম বট সতর্কতা" : "Telegram bot alerts"}
           </h3>
         </div>
         <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] font-mono tabular-nums">

@@ -511,14 +511,6 @@ def fetch_location_full_package(
         spray_en = f"Ideal window for spraying and sun-drying grain (rain chance {rain_prob_today}%, wind {cur_wind} km/h)."
         spray_bn = f"স্প্রে করা ও ধান শুকানোর জন্য উপযুক্ত সময় (বৃষ্টির সম্ভাবনা {to_bangla_digits(rain_prob_today)}%, বাতাস {to_bangla_digits(cur_wind)} কি.মি./ঘণ্টা)।"
 
-    # Unified Bangla voice summary covering Flood + Weather + Winter + Spraying
-    voice_bn = (
-        f"{loc_bn} এলাকার আজকের আবহাওয়া ও বন্যা বার্তা। "
-        f"বর্তমান তাপমাত্রা {to_bangla_digits(cur_temp)} ডিগ্রি সেলসিয়াস, {cur_w_bn}। "
-        f"আগামী ৪৮ ঘণ্টায় বন্যার ঝুঁকি {to_bangla_digits(round(flood_prob * 100))} শতাংশ। "
-        f"{winter_bn} {spray_bn}"
-    )
-
     shelters = _nearest_shelters_coords(lat, lon, limit=3)
 
     payload = {
@@ -568,7 +560,6 @@ def fetch_location_full_package(
         "advisories": {
             "winter": {"level": winter_level, "en": winter_en, "bn": winter_bn},
             "spray": {"status": spray_status, "en": spray_en, "bn": spray_bn},
-            "voice_bn": voice_bn,
         },
         "hourly_strip": hourly_strip,
         "daily_forecast": daily_forecast,

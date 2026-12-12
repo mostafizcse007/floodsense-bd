@@ -1,17 +1,20 @@
-"""Community-friendly early-warning messages (Bangla/English), Bangla TTS voice alerts, and Telegram dispatch."""
+"""Community-friendly early-warning messages (Bangla/English) and Telegram alert dispatch."""
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
 import json
 import os
 from pathlib import Path
 
-import edge_tts
 import requests
 
 from .config import DISTRICTS
+from .supabase_store import (
+    is_supabase_enabled,
+    sb_delete_subscriber,
+    sb_list_subscribers,
+    sb_upsert_subscriber,
+)
 
 _BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
 
@@ -25,7 +28,6 @@ DISCLAIMER_EN = (
 )
 
 _BASE_DATA = Path("/tmp/floodsense_data") if os.getenv("VERCEL") else Path(__file__).resolve().parents[2] / "data"
-AUDIO_CACHE_DIR = _BASE_DATA / "audio_cache"
 SUBSCRIBERS_PATH = _BASE_DATA / "telegram_subscribers.json"
 
 
@@ -184,23 +186,9 @@ def build_role_alerts(
     }
 
 
-async def synthesize_bangla_voice(text_bn: str, voice: str = "bn-BD-NabanitaNeural") -> Path:
-    """Synthesize a crisp Bangla MP3 voice alert via edge-tts, cached by content hash."""
-    AUDIO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256(f"{voice}:{text_bn}".encode("utf-8")).hexdigest()[:16]
-    out_path = AUDIO_CACHE_DIR / f"alert_{digest}.mp3"
-    if out_path.exists() and out_path.stat().st_size > 1000:
-        return out_path
-    comm = edge_tts.Communicate(text_bn, voice=voice, rate="-4%")
-    await comm.save(str(out_path))
-    return out_path
-
-
-def synthesize_bangla_voice_sync(text_bn: str, voice: str = "bn-BD-NabanitaNeural") -> Path:
-    return asyncio.run(synthesize_bangla_voice(text_bn, voice=voice))
-
-
 def load_subscribers(path: Path | None = None) -> list[dict]:
+    if path is None and is_supabase_enabled():
+        return sb_list_subscribers()
     target = path or SUBSCRIBERS_PATH
     if not target.exists():
         return []
@@ -214,6 +202,8 @@ def register_subscriber(
     name: str | None = None,
     path: Path | None = None,
 ) -> dict:
+    if path is None and is_supabase_enabled():
+        return sb_upsert_subscriber(chat_id=chat_id, district=district, role=role, name=name)
     target = path or SUBSCRIBERS_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
     subs = load_subscribers(target)
@@ -230,6 +220,8 @@ def register_subscriber(
 
 
 def unregister_subscriber(chat_id: str, path: Path | None = None) -> bool:
+    if path is None and is_supabase_enabled():
+        return sb_delete_subscriber(chat_id=chat_id)
     target = path or SUBSCRIBERS_PATH
     subs = load_subscribers(target)
     kept = [s for s in subs if str(s["chat_id"]) != str(chat_id)]
@@ -240,8 +232,8 @@ def unregister_subscriber(chat_id: str, path: Path | None = None) -> bool:
     return True
 
 
-def dispatch_telegram_alert(chat_id: str, text_bn: str, audio_path: Path | None = None) -> dict:
-    """Send a Bangla alert + optional voice MP3 via Telegram Bot API if TELEGRAM_BOT_TOKEN is configured."""
+def dispatch_telegram_alert(chat_id: str, text_bn: str) -> dict:
+    """Send a Bangla alert via Telegram Bot API if TELEGRAM_BOT_TOKEN is configured."""
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         return {
@@ -258,14 +250,4 @@ def dispatch_telegram_alert(chat_id: str, text_bn: str, audio_path: Path | None 
         timeout=15,
     )
     msg_resp.raise_for_status()
-    voice_sent = False
-    if audio_path and audio_path.exists():
-        with open(audio_path, "rb") as f:
-            v_resp = requests.post(
-                f"{base}/sendAudio",
-                data={"chat_id": chat_id, "title": "FloodSense BD Warning"},
-                files={"audio": f},
-                timeout=20,
-            )
-            voice_sent = v_resp.ok
-    return {"delivered": True, "mode": "live", "chat_id": chat_id, "voice_sent": voice_sent}
+    return {"delivered": True, "mode": "live", "chat_id": chat_id}

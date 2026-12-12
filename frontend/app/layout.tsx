@@ -24,7 +24,7 @@ const notoBengali = Noto_Sans_Bengali({
 export const metadata: Metadata = {
   title: "FloodSense BD — কৃষক ও বন্যা পূর্বাভাস ড্যাশবোর্ড",
   description:
-    "48-hour river flood forecasting, upstream rainfall telemetry, and Bangla voice alerts for farmers in Bangladesh.",
+    "48-hour river flood forecasting, upstream rainfall telemetry, and Bangla & English alerts for farmers in Bangladesh.",
 };
 
 export default function RootLayout({

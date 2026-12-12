@@ -9,6 +9,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .config import DISTRICTS
+from .supabase_store import (
+    is_supabase_enabled,
+    sb_delete_report,
+    sb_insert_report,
+    sb_list_reports,
+    sb_upvote_report,
+)
 from .weather_suite import load_all_64_districts
 
 DHAKA = timezone(timedelta(hours=6))
@@ -27,19 +34,22 @@ VALID_STATUSES = {
 }
 
 
-def _ensure_store(path: Path = DEFAULT_REPORTS_PATH) -> list[dict]:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
-        path.write_text("[]", encoding="utf-8")
+def _ensure_store(path: Path | None = None) -> list[dict]:
+    target = path or DEFAULT_REPORTS_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        target.write_text("[]", encoding="utf-8")
         return []
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(target.read_text(encoding="utf-8"))
         return data if isinstance(data, list) else []
     except json.JSONDecodeError:
         return []
 
 
-def list_reports(district: str | None = None, path: Path = DEFAULT_REPORTS_PATH) -> list[dict]:
+def list_reports(district: str | None = None, path: Path | None = None) -> list[dict]:
+    if path is None and is_supabase_enabled():
+        return sb_list_reports(district=district)
     items = _ensure_store(path)
     if district:
         items = [r for r in items if r["district"] == district]
@@ -55,7 +65,7 @@ def add_report(
     note: str,
     lat: float | None = None,
     lon: float | None = None,
-    path: Path = DEFAULT_REPORTS_PATH,
+    path: Path | None = None,
 ) -> dict:
     all_64 = {d["key"]: d for d in load_all_64_districts()}
     if district not in DISTRICTS and district not in all_64:
@@ -70,7 +80,6 @@ def add_report(
     d_lat = d_info["lat"] if d_info else DISTRICTS[district].lat
     d_lon = d_info["lon"] if d_info else DISTRICTS[district].lon
 
-    items = _ensure_store(path)
     report = {
         "id": f"rep-{uuid.uuid4().hex[:6]}",
         "district": district,
@@ -85,26 +94,38 @@ def add_report(
         "upvotes": 1,
         "created_at": datetime.now(DHAKA).isoformat(),
     }
+    if path is None and is_supabase_enabled():
+        return sb_insert_report(report)
+
+    target = path or DEFAULT_REPORTS_PATH
+    items = _ensure_store(target)
     items.insert(0, report)
-    path.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
+    target.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
     return report
 
 
-def upvote_report(report_id: str, path: Path = DEFAULT_REPORTS_PATH) -> dict:
-    items = _ensure_store(path)
+def upvote_report(report_id: str, path: Path | None = None) -> dict:
+    if path is None and is_supabase_enabled():
+        return sb_upvote_report(report_id)
+    target = path or DEFAULT_REPORTS_PATH
+    items = _ensure_store(target)
     for item in items:
         if item["id"] == report_id:
             item["upvotes"] = int(item.get("upvotes", 0)) + 1
             if item["upvotes"] >= 3:
                 item["verified"] = True
-            path.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
+            target.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
             return item
     raise KeyError(f"Report '{report_id}' not found")
 
 
-def delete_report(report_id: str, path: Path = DEFAULT_REPORTS_PATH) -> None:
-    items = _ensure_store(path)
+def delete_report(report_id: str, path: Path | None = None) -> None:
+    if path is None and is_supabase_enabled():
+        sb_delete_report(report_id)
+        return
+    target = path or DEFAULT_REPORTS_PATH
+    items = _ensure_store(target)
     filtered = [item for item in items if item["id"] != report_id]
     if len(filtered) == len(items):
         raise KeyError(f"Report '{report_id}' not found")
-    path.write_text(json.dumps(filtered, indent=2, ensure_ascii=False), encoding="utf-8")
+    target.write_text(json.dumps(filtered, indent=2, ensure_ascii=False), encoding="utf-8")

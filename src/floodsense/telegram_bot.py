@@ -1,11 +1,10 @@
-"""Two-way Telegram Bot engine: deep-link subscribe, GPS/text lookup, Bangla voice dispatch, and broadcast."""
+"""Two-way Telegram Bot engine: deep-link subscribe, GPS/text lookup, and alert broadcast."""
 
 from __future__ import annotations
 
 import asyncio
 import os
 from functools import lru_cache
-from pathlib import Path
 
 import requests
 
@@ -13,11 +12,11 @@ from .alerts import (
     dispatch_telegram_alert,
     load_subscribers,
     register_subscriber,
-    synthesize_bangla_voice,
     to_bangla_digits,
     unregister_subscriber,
 )
 from .model import TrainedModel
+from .supabase_store import log_alert_event
 from .weather_suite import (
     fetch_location_full_package,
     find_nearest_district,
@@ -98,7 +97,7 @@ async def send_district_bulletin(
     chat_id: str,
     district_key: str,
     model: TrainedModel | None = None,
-    include_voice: bool = True,
+    trigger_type: str = "dispatch",
 ) -> dict:
     all_64 = {d["key"]: d for d in load_all_64_districts()}
     if district_key not in all_64:
@@ -112,20 +111,25 @@ async def send_district_bulletin(
         model=model,
     )
     text_bn = format_telegram_bulletin_bn(pkg)
-    audio_path: Path | None = None
-    if include_voice:
-        audio_path = await synthesize_bangla_voice(pkg["advisories"]["voice_bn"])
-    res = dispatch_telegram_alert(chat_id, text_bn, audio_path=audio_path)
+    res = dispatch_telegram_alert(chat_id, text_bn)
     res["district"] = district_key
     res["flood_level"] = pkg["flood"]["level"]
     res["winter_level"] = pkg["advisories"]["winter"]["level"]
+    log_alert_event(
+        chat_id=chat_id,
+        district=district_key,
+        trigger_type=trigger_type,
+        flood_level=res["flood_level"],
+        winter_level=res["winter_level"],
+        delivered=bool(res.get("delivered")),
+        message_preview=text_bn,
+    )
     return res
 
 
 async def broadcast_alerts(
     model: TrainedModel | None = None,
     trigger_mode: str = "alerts_only",
-    include_voice: bool = True,
 ) -> dict:
     """Evaluate all subscribed farmers and send alerts when Flood/Winter/Spray warning triggers (or all)."""
     subs = load_subscribers()
@@ -155,8 +159,16 @@ async def broadcast_alerts(
             continue
 
         text_bn = format_telegram_bulletin_bn(pkg)
-        audio_path = await synthesize_bangla_voice(pkg["advisories"]["voice_bn"]) if include_voice else None
-        disp = dispatch_telegram_alert(sub["chat_id"], text_bn, audio_path=audio_path)
+        disp = dispatch_telegram_alert(sub["chat_id"], text_bn)
+        log_alert_event(
+            chat_id=sub["chat_id"],
+            district=d["key"],
+            trigger_type="broadcast",
+            flood_level=pkg["flood"]["level"],
+            winter_level=pkg["advisories"]["winter"]["level"],
+            delivered=bool(disp.get("delivered")),
+            message_preview=text_bn,
+        )
         sent_count += 1
         results.append(
             {
@@ -176,6 +188,33 @@ async def broadcast_alerts(
     }
 
 
+def _dispatch_place_lookup(
+    chat_id: str,
+    query: str,
+    model: TrainedModel | None,
+    trigger_type: str,
+) -> dict | None:
+    hits = search_bangladesh_places(query, limit=1)
+    if not hits:
+        return None
+    h = hits[0]
+    pkg = fetch_location_full_package(
+        h["lat"], h["lon"], name_en=h["name"], name_bn=h["name_bn"], model=model
+    )
+    text_bn = format_telegram_bulletin_bn(pkg)
+    disp = dispatch_telegram_alert(chat_id, text_bn)
+    log_alert_event(
+        chat_id=chat_id,
+        district=pkg["location"]["nearest_district"],
+        trigger_type=trigger_type,
+        flood_level=pkg["flood"]["level"],
+        winter_level=pkg["advisories"]["winter"]["level"],
+        delivered=bool(disp.get("delivered")),
+        message_preview=text_bn,
+    )
+    return disp
+
+
 async def handle_telegram_update(update: dict, model: TrainedModel | None = None) -> dict:
     """Process an incoming Telegram Bot update (/start, /weather, /set, /stop, or GPS location)."""
     msg = update.get("message") or update.get("edited_message")
@@ -192,33 +231,36 @@ async def handle_telegram_update(update: dict, model: TrainedModel | None = None
         register_subscriber(chat_id, nearest["key"], role="farmer", name=sender_name)
         pkg = fetch_location_full_package(lat, lon, model=model)
         text_bn = format_telegram_bulletin_bn(pkg)
-        audio_path = await synthesize_bangla_voice(pkg["advisories"]["voice_bn"])
-        return dispatch_telegram_alert(chat_id, text_bn, audio_path=audio_path)
+        disp = dispatch_telegram_alert(chat_id, text_bn)
+        log_alert_event(
+            chat_id=chat_id,
+            district=nearest["key"],
+            trigger_type="gps",
+            flood_level=pkg["flood"]["level"],
+            winter_level=pkg["advisories"]["winter"]["level"],
+            delivered=bool(disp.get("delivered")),
+            message_preview=text_bn,
+        )
+        return disp
 
     text = (msg.get("text") or "").strip()
     if text.startswith("/start"):
         arg = text[6:].strip()
         d = _resolve_district(arg or "dhaka")
         register_subscriber(chat_id, d["key"], role="farmer", name=sender_name)
-        return await send_district_bulletin(chat_id, d["key"], model=model, include_voice=True)
+        return await send_district_bulletin(chat_id, d["key"], model=model, trigger_type="start")
 
     if text.startswith("/set"):
         arg = text[4:].strip()
         d = _resolve_district(arg)
         register_subscriber(chat_id, d["key"], role="farmer", name=sender_name)
-        return await send_district_bulletin(chat_id, d["key"], model=model, include_voice=True)
+        return await send_district_bulletin(chat_id, d["key"], model=model, trigger_type="set")
 
     if text.startswith("/weather") or text.startswith("/abohawa"):
         arg = text.split(" ", 1)[1].strip() if " " in text else "dhaka"
-        hits = search_bangladesh_places(arg, limit=1)
-        if hits:
-            h = hits[0]
-            pkg = fetch_location_full_package(
-                h["lat"], h["lon"], name_en=h["name"], name_bn=h["name_bn"], model=model
-            )
-            text_bn = format_telegram_bulletin_bn(pkg)
-            audio_path = await synthesize_bangla_voice(pkg["advisories"]["voice_bn"])
-            return dispatch_telegram_alert(chat_id, text_bn, audio_path=audio_path)
+        disp = _dispatch_place_lookup(chat_id, arg, model, trigger_type="weather_cmd")
+        if disp is not None:
+            return disp
 
     if text.startswith("/stop"):
         unregister_subscriber(chat_id)
@@ -229,15 +271,9 @@ async def handle_telegram_update(update: dict, model: TrainedModel | None = None
 
     # Plain district name lookup
     if text and not text.startswith("/"):
-        hits = search_bangladesh_places(text, limit=1)
-        if hits:
-            h = hits[0]
-            pkg = fetch_location_full_package(
-                h["lat"], h["lon"], name_en=h["name"], name_bn=h["name_bn"], model=model
-            )
-            text_bn = format_telegram_bulletin_bn(pkg)
-            audio_path = await synthesize_bangla_voice(pkg["advisories"]["voice_bn"])
-            return dispatch_telegram_alert(chat_id, text_bn, audio_path=audio_path)
+        disp = _dispatch_place_lookup(chat_id, text, model, trigger_type="text_lookup")
+        if disp is not None:
+            return disp
 
     help_bn = (
         "FloodSense BD বট কমান্ড:\n"

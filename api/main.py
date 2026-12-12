@@ -21,13 +21,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from floodsense.alerts import (
     load_subscribers,
     register_subscriber,
-    synthesize_bangla_voice,
     unregister_subscriber,
 )
 from floodsense.config import DISTRICTS, REPLAY_EVENTS
@@ -37,6 +35,12 @@ from floodsense.open_meteo import fetch_all_live_hydrology
 from floodsense.predictor import load_climatology, predict
 from floodsense.reports import VALID_STATUSES, add_report, delete_report, list_reports, upvote_report
 from floodsense.shelters import SHELTERS, allocate_relief
+from floodsense.supabase_store import (
+    is_supabase_enabled,
+    log_forecast_snapshot,
+    sb_list_alert_logs,
+    sb_list_forecast_snapshots,
+)
 from floodsense.telegram_bot import (
     broadcast_alerts,
     get_bot_info,
@@ -76,7 +80,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="FloodSense BD API",
     version="2.0.0",
-    description="Real-time 64-district Bangladesh weather, winter, flood forecasting, Bangla voice alerts, and Telegram bot.",
+    description="Real-time 64-district Bangladesh weather, winter, flood forecasting, and Telegram alert bot.",
     lifespan=lifespan,
 )
 
@@ -168,11 +172,6 @@ class ReliefAllocateRequest(BaseModel):
     replay_date: str | None = None
 
 
-class VoiceRequest(BaseModel):
-    text_bn: str = Field(min_length=3, max_length=1500)
-    voice: Literal["bn-BD-NabanitaNeural", "bn-BD-PradeepNeural"] = "bn-BD-NabanitaNeural"
-
-
 class TelegramSubscribeRequest(BaseModel):
     chat_id: str = Field(min_length=2, max_length=64)
     district: str
@@ -184,12 +183,10 @@ class TelegramDispatchRequest(BaseModel):
     chat_id: str = Field(min_length=2, max_length=64)
     district: str
     role: Literal["household", "farmer", "ngo_responder"] = "farmer"
-    include_voice: bool = True
 
 
 class TelegramBroadcastRequest(BaseModel):
     trigger_mode: Literal["alerts_only", "all"] = "alerts_only"
-    include_voice: bool = True
 
 
 class FFWCIngestRequest(BaseModel):
@@ -439,6 +436,7 @@ def health():
     return {
         "status": "ok",
         "service": "FloodSense BD API",
+        "storage": "supabase" if is_supabase_enabled() else "local_json",
         "monitored_districts": len(DISTRICTS),
         "model_metrics": tm.metrics,
     }
@@ -526,15 +524,6 @@ def list_replay_events():
 @app.get("/api/replay/{event_id}")
 def get_replay_event(event_id: str, date: str | None = Query(default=None)):
     return _build_replay_payload(event_id, date_str=date)
-
-
-@app.post("/api/alerts/voice")
-async def create_voice_alert(req: VoiceRequest):
-    try:
-        mp3_path = await synthesize_bangla_voice(req.text_bn, voice=req.voice)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Bangla TTS failed: {exc}") from exc
-    return FileResponse(mp3_path, media_type="audio/mpeg", filename=mp3_path.name)
 
 
 @app.get("/api/shelters")
@@ -639,6 +628,7 @@ def get_telegram_status():
     subs = load_subscribers()
     return {
         **info,
+        "storage": "supabase" if is_supabase_enabled() else "local_json",
         "subscriber_count": len(subs),
     }
 
@@ -673,7 +663,6 @@ async def send_telegram(req: TelegramDispatchRequest):
         req.chat_id,
         req.district,
         model=get_model(),
-        include_voice=req.include_voice,
     )
 
 
@@ -682,7 +671,6 @@ async def run_telegram_broadcast(req: TelegramBroadcastRequest):
     return await broadcast_alerts(
         model=get_model(),
         trigger_mode=req.trigger_mode,
-        include_voice=req.include_voice,
     )
 
 
@@ -759,12 +747,31 @@ def bd_location_package(
     name_bn: str | None = Query(default=None),
 ):
     try:
-        return fetch_location_full_package(
+        pkg = fetch_location_full_package(
             lat=lat,
             lon=lon,
             name_en=name_en,
             name_bn=name_bn,
             model=get_model(),
         )
+        log_forecast_snapshot(
+            district=pkg["location"]["nearest_district"],
+            flood_probability=pkg["flood"]["probability"],
+            flood_level=pkg["flood"]["level"],
+            discharge_m3s=pkg["flood"]["discharge_m3s"],
+            rain_24h_mm=pkg["flood"]["rain_24h"],
+            temp_c=pkg["current"]["temp_c"],
+            source="location_api",
+        )
+        return pkg
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Location weather/flood fetch failed: {exc}") from exc
+
+
+@app.get("/api/analytics/history")
+def analytics_history(district: str | None = Query(default=None), limit: int = Query(default=50, ge=1, le=200)):
+    return {
+        "storage": "supabase" if is_supabase_enabled() else "local_json",
+        "alert_logs": sb_list_alert_logs(limit=limit),
+        "forecast_snapshots": sb_list_forecast_snapshots(district=district, limit=limit),
+    }
