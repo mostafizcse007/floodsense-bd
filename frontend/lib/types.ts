@@ -361,6 +361,19 @@ export interface LocationPackage {
   sources: string[];
 }
 
+export interface WhatIfSimulationResult {
+  district: string;
+  shock_mm: number;
+  probability: number;
+  level: RiskLevel;
+  discharge_ratio: number;
+  upstream_rain_24h: number;
+  forecast_rain_48h: number;
+  advisory_en: string;
+  advisory_bn: string;
+  drivers: DriverItem[];
+}
+
 export interface TelegramStatus {
   configured: boolean;
   username: string | null;

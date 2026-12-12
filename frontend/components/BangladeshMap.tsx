@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CloudRain, Home, MapPin, Waves } from "lucide-react";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { LEVEL_BN } from "@/lib/i18n";
+import { BD_DISTRICT_INDEX } from "@/lib/searchIndex";
 import type {
   CommunityReport,
   DemGrid,
@@ -35,6 +36,63 @@ const COS_LAT = Math.cos((24.0 * Math.PI) / 180);
 const SVG_W = 640;
 const SVG_H = 740;
 const PAD = 24;
+
+const REGIONAL_ANCHOR_KEYS = [
+  "dhaka",
+  "chittagong",
+  "sylhet",
+  "sunamganj",
+  "rajshahi",
+  "khulna",
+  "barisal",
+  "rangpur",
+  "mymensingh",
+] as const;
+
+const REGIONAL_ANCHOR_RANK = new Map<string, number>(
+  REGIONAL_ANCHOR_KEYS.map((key, idx) => [key, idx])
+);
+
+const DISPLAY_NAME_EN_OVERRIDE: Record<string, string> = {
+  chittagong: "Chattogram",
+  barisal: "Barishal",
+  comilla: "Cumilla",
+};
+
+interface Box {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  tag: string;
+}
+
+interface PlacedLabel {
+  key: string;
+  text: string;
+  tier: 1 | 2 | 3;
+  cx: number;
+  cy: number;
+  dotR: number;
+  boxX: number;
+  boxY: number;
+  boxW: number;
+  boxH: number;
+  fontSize: number;
+  level?: string;
+}
+
+interface HoveredState {
+  mode: boolean;
+  key: string | null;
+  name: string;
+  card?: DistrictCard;
+  snap?: Snapshot64District;
+  x: number;
+  y: number;
+  containerW: number;
+  containerH: number;
+}
 
 function project(lon: number, lat: number): [number, number] {
   const geoW = (MAX_LON - MIN_LON) * COS_LAT;
@@ -74,6 +132,217 @@ function levelToFill(level?: string): string {
   return "var(--map-low)";
 }
 
+function riskColorVar(level?: string): string {
+  if (level === "High") return "var(--risk-high)";
+  if (level === "Medium") return "var(--risk-medium)";
+  return "var(--risk-low)";
+}
+
+function estimateLabelWidth(text: string, fontSize: number, isBn: boolean): number {
+  if (!isBn) {
+    let units = 0;
+    for (const ch of text) {
+      if ("ilIftjr.,' ".includes(ch)) units += 0.36;
+      else if ("mwMWQGOD".includes(ch)) units += 0.78;
+      else units += 0.58;
+    }
+    return Math.max(28, units * fontSize);
+  }
+  const baseChars = text.replace(/[\u09BC\u09BE-\u09CD\u09D7]/g, "").length;
+  const marks = text.length - baseChars;
+  return Math.max(32, baseChars * fontSize * 0.74 + marks * fontSize * 0.22);
+}
+
+function boxesOverlap(a: Box, b: Box, margin: number): boolean {
+  return !(
+    a.x2 + margin < b.x1 ||
+    a.x1 - margin > b.x2 ||
+    a.y2 + margin < b.y1 ||
+    a.y1 - margin > b.y2
+  );
+}
+
+function resolveDisplayNameEn(key: string | null, fallback: string): string {
+  if (key && DISPLAY_NAME_EN_OVERRIDE[key]) return DISPLAY_NAME_EN_OVERRIDE[key];
+  return fallback;
+}
+
+function computePlacedLabels(
+  selectedDistrict: string,
+  lang: "bn" | "en",
+  byKey: Map<string, DistrictCard>,
+  snapByKey: Map<string, Snapshot64District>
+): PlacedLabel[] {
+  const isBn = lang === "bn";
+
+  interface Candidate {
+    key: string;
+    text: string;
+    tier: 1 | 2 | 3;
+    priority: number;
+    cx: number;
+    cy: number;
+    level?: string;
+  }
+
+  const candidates: Candidate[] = [];
+
+  for (const entry of BD_DISTRICT_INDEX) {
+    const key = entry.key;
+    const card = byKey.get(key);
+    const snap = snapByKey.get(key);
+    const isSel = key === selectedDistrict;
+    const anchorRank = REGIONAL_ANCHOR_RANK.get(key);
+    const level = card?.level ?? snap?.level;
+
+    let tier: 1 | 2 | 3;
+    let priority: number;
+
+    if (isSel) {
+      tier = 1;
+      priority = 1000;
+    } else if (anchorRank !== undefined) {
+      tier = 2;
+      priority = 500 - anchorRank * 10;
+    } else if (entry.is_primary_basin) {
+      tier = 3;
+      const riskBoost = level === "High" ? 120 : level === "Medium" ? 60 : 0;
+      priority = 100 + riskBoost;
+    } else {
+      continue;
+    }
+
+    const lat = card?.lat ?? snap?.lat ?? entry.lat;
+    const lon = card?.lon ?? snap?.lon ?? entry.lon;
+    const [cx, cy] = project(lon, lat);
+    const text = isBn
+      ? card?.name_bn ?? snap?.name_bn ?? entry.name_bn
+      : resolveDisplayNameEn(key, card?.name_en ?? snap?.name_en ?? entry.name_en);
+
+    candidates.push({ key, text, tier, priority, cx, cy, level });
+  }
+
+  candidates.sort((a, b) => b.priority - a.priority || a.key.localeCompare(b.key));
+
+  const occupied: Box[] = [];
+  for (const c of candidates) {
+    if (c.tier <= 2) {
+      const r = c.tier === 1 ? 6 : 4;
+      occupied.push({
+        x1: c.cx - r,
+        y1: c.cy - r,
+        x2: c.cx + r,
+        y2: c.cy + r,
+        tag: `dot:${c.key}`,
+      });
+    }
+  }
+
+  const placed: PlacedLabel[] = [];
+
+  for (const c of candidates) {
+    const fontSize = c.tier === 1 ? 11 : c.tier === 2 ? 10 : 9.5;
+    const padX = c.tier === 1 ? 14 : c.tier === 2 ? 10 : 4;
+    const boxW = estimateLabelWidth(c.text, fontSize, isBn) + padX;
+    const boxH = c.tier === 1 ? 20 : c.tier === 2 ? 17 : 13;
+    const dotR = c.tier === 1 ? 5 : c.tier === 2 ? 2.8 : 2.1;
+    const gap = 5;
+
+    const offsets: Array<[number, number]> = [
+      [0, -(dotR + gap + boxH / 2)],
+      [0, +(dotR + gap + boxH / 2)],
+      [+(dotR + gap + boxW / 2), 0],
+      [-(dotR + gap + boxW / 2), 0],
+    ];
+
+    if (c.tier <= 2) {
+      offsets.push(
+        [+(dotR + gap + boxW / 2), -(dotR + boxH / 2)],
+        [-(dotR + gap + boxW / 2), -(dotR + boxH / 2)],
+        [+(dotR + gap + boxW / 2), +(dotR + boxH / 2)],
+        [-(dotR + gap + boxW / 2), +(dotR + boxH / 2)]
+      );
+    }
+
+    const margin = c.tier <= 2 ? 4 : 6;
+    let chosenBox: Box | null = null;
+
+    for (const [dx, dy] of offsets) {
+      const bx = c.cx + dx;
+      const by = c.cy + dy;
+      const candidateBox: Box = {
+        x1: bx - boxW / 2,
+        y1: by - boxH / 2,
+        x2: bx + boxW / 2,
+        y2: by + boxH / 2,
+        tag: c.key,
+      };
+
+      if (
+        candidateBox.x1 < 10 ||
+        candidateBox.x2 > SVG_W - 10 ||
+        candidateBox.y1 < 14 ||
+        candidateBox.y2 > SVG_H - 14
+      ) {
+        continue;
+      }
+
+      const collides = occupied.some(
+        (existing) => existing.tag !== `dot:${c.key}` && boxesOverlap(candidateBox, existing, margin)
+      );
+      if (!collides) {
+        chosenBox = candidateBox;
+        break;
+      }
+    }
+
+    if (!chosenBox && c.tier === 1) {
+      const clampedX = Math.max(10 + boxW / 2, Math.min(c.cx, SVG_W - 10 - boxW / 2));
+      const clampedY = Math.max(
+        14 + boxH / 2,
+        Math.min(c.cy - (dotR + gap + boxH / 2), SVG_H - 14 - boxH / 2)
+      );
+      chosenBox = {
+        x1: clampedX - boxW / 2,
+        y1: clampedY - boxH / 2,
+        x2: clampedX + boxW / 2,
+        y2: clampedY + boxH / 2,
+        tag: c.key,
+      };
+    }
+
+    if (chosenBox) {
+      occupied.push(chosenBox);
+      if (c.tier === 3) {
+        occupied.push({
+          x1: c.cx - dotR - 1,
+          y1: c.cy - dotR - 1,
+          x2: c.cx + dotR + 1,
+          y2: c.cy + dotR + 1,
+          tag: `dot:${c.key}`,
+        });
+      }
+      placed.push({
+        key: c.key,
+        text: c.text,
+        tier: c.tier,
+        cx: c.cx,
+        cy: c.cy,
+        dotR,
+        boxX: chosenBox.x1,
+        boxY: chosenBox.y1,
+        boxW,
+        boxH,
+        fontSize,
+        level: c.level,
+      });
+    }
+  }
+
+  // Paint Tier 3 first, Tier 2 next, and Tier 1 (selected) on top
+  return placed.reverse();
+}
+
 export default function BangladeshMap({
   geojson,
   demGrid,
@@ -86,21 +355,29 @@ export default function BangladeshMap({
   nationwideMode = false,
 }: BangladeshMapProps) {
   const { lang, t, fmt } = usePrefs();
-  const [hovered, setHovered] = useState<{
-    name: string;
-    card?: DistrictCard;
-    snap?: Snapshot64District;
-    x: number;
-    y: number;
-  } | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState<HoveredState | null>(null);
+  const [tooltipSize, setTooltipSize] = useState({ w: 224, h: 96 });
   const [showUpstream, setShowUpstream] = useState(true);
   const [showDem, setShowDem] = useState(true);
   const [showShelters, setShowShelters] = useState(false);
   const [showReports, setShowReports] = useState(true);
 
-  useEffect(() => {
-    setHovered(null);
-  }, [nationwideMode]);
+  const activeHovered = hovered && hovered.mode === nationwideMode ? hovered : null;
+
+  useLayoutEffect(() => {
+    const el = tooltipRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      setTooltipSize((prev) =>
+        Math.abs(prev.w - rect.width) > 1 || Math.abs(prev.h - rect.height) > 1
+          ? { w: rect.width, h: rect.height }
+          : prev
+      );
+    }
+  }, [activeHovered?.key, activeHovered?.snap, activeHovered?.card, lang]);
 
   const byKey = useMemo(() => {
     const m = new Map<string, DistrictCard>();
@@ -123,6 +400,27 @@ export default function BangladeshMap({
       d: featureToPath(feat),
     }));
   }, [geojson]);
+
+  const placedLabels = useMemo(
+    () => computePlacedLabels(selectedDistrict, lang, byKey, snapByKey),
+    [selectedDistrict, lang, byKey, snapByKey]
+  );
+
+  const tooltipPos = useMemo(() => {
+    if (!activeHovered) return null;
+    const gap = 12;
+    const edgePad = 8;
+    const { w, h } = tooltipSize;
+    const flipLeft = activeHovered.x + gap + w > activeHovered.containerW - edgePad;
+    const rawLeft = flipLeft ? activeHovered.x - w - gap : activeHovered.x + gap;
+    const left = Math.max(edgePad, Math.min(rawLeft, activeHovered.containerW - w - edgePad));
+
+    const flipUp = activeHovered.y + gap + h > activeHovered.containerH - edgePad;
+    const rawTop = flipUp ? activeHovered.y - h - gap : activeHovered.y - 12;
+    const top = Math.max(edgePad, Math.min(rawTop, activeHovered.containerH - h - edgePad));
+
+    return { left, top };
+  }, [activeHovered, tooltipSize]);
 
   const toggles = [
     {
@@ -155,6 +453,13 @@ export default function BangladeshMap({
     },
   ];
 
+  const upstreamLegendLabel =
+    showUpstream && showDem
+      ? t.upstreamDem
+      : showUpstream
+      ? t.upstreamBasins
+      : t.elevationZones;
+
   return (
     <div className="flex flex-col rounded-2xl surface-card overflow-hidden">
       {/* Toolbar */}
@@ -172,6 +477,7 @@ export default function BangladeshMap({
           {toggles.map((item) => (
             <button
               key={item.id}
+              type="button"
               onClick={item.toggle}
               className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[12px] font-medium transition-colors ease-craft duration-150 ${
                 item.active
@@ -189,52 +495,81 @@ export default function BangladeshMap({
       </div>
 
       {/* Map Canvas */}
-      <div className="relative bg-[var(--map-bg)] min-h-[460px] flex items-center justify-center">
+      <div
+        ref={containerRef}
+        onMouseLeave={() => setHovered(null)}
+        className="relative bg-[var(--map-bg)] min-h-[460px] flex items-center justify-center overflow-hidden"
+      >
         <svg
           viewBox={`0 0 ${SVG_W} ${SVG_H}`}
           className="w-full h-full max-h-[580px] select-none"
           onMouseLeave={() => setHovered(null)}
         >
+          {/* Lat/Lon Graticule */}
           {[21, 22, 23, 24, 25, 26].map((lat) => {
             const [, y] = project(MIN_LON, lat);
             return (
-              <line
-                key={`lat-${lat}`}
-                x1={0}
-                x2={SVG_W}
-                y1={y}
-                y2={y}
-                stroke="var(--border-hairline)"
-                strokeWidth={0.75}
-              />
+              <g key={`lat-${lat}`}>
+                <line
+                  x1={0}
+                  x2={SVG_W}
+                  y1={y}
+                  y2={y}
+                  stroke="var(--border-hairline)"
+                  strokeWidth={0.75}
+                />
+                {lat % 2 === 0 && (
+                  <text
+                    x={8}
+                    y={y - 4}
+                    className="font-mono pointer-events-none"
+                    style={{ fontSize: "8px", fill: "var(--text-muted)", opacity: 0.55 }}
+                  >
+                    {lat}°N
+                  </text>
+                )}
+              </g>
             );
           })}
           {[88, 89, 90, 91, 92].map((lon) => {
             const [x] = project(lon, MIN_LAT);
             return (
-              <line
-                key={`lon-${lon}`}
-                y1={0}
-                y2={SVG_H}
-                x1={x}
-                x2={x}
-                stroke="var(--border-hairline)"
-                strokeWidth={0.75}
-              />
+              <g key={`lon-${lon}`}>
+                <line
+                  y1={0}
+                  y2={SVG_H}
+                  x1={x}
+                  x2={x}
+                  stroke="var(--border-hairline)"
+                  strokeWidth={0.75}
+                />
+                {lon % 2 === 1 && (
+                  <text
+                    x={x + 4}
+                    y={12}
+                    className="font-mono pointer-events-none"
+                    style={{ fontSize: "8px", fill: "var(--text-muted)", opacity: 0.55 }}
+                  >
+                    {lon}°E
+                  </text>
+                )}
+              </g>
             );
           })}
 
+          {/* District Polygons */}
           <g data-mode={nationwideMode ? "live" : "replay"}>
             {paths.map((p) => {
               const card = p.key ? byKey.get(p.key) : undefined;
               const snap = nationwideMode && p.key ? snapByKey.get(p.key) : undefined;
               const isSelected = p.key === selectedDistrict;
+              const isHovered = Boolean(p.key && activeHovered?.key === p.key);
               const effLevel = card?.level ?? snap?.level;
               const fill = levelToFill(effLevel);
               const displayName =
                 lang === "bn" && (card?.name_bn || snap?.name_bn || p.nameBn)
                   ? (card?.name_bn || snap?.name_bn || p.nameBn)!
-                  : p.name;
+                  : resolveDisplayNameEn(p.key, p.name);
 
               const clickable = Boolean(p.key && (card || snap));
               return (
@@ -242,10 +577,24 @@ export default function BangladeshMap({
                   key={`${nationwideMode ? "live" : "replay"}-${p.name}`}
                   d={p.d}
                   fill={fill}
-                  fillOpacity={effLevel ? (isSelected ? 0.92 : card ? 0.78 : 0.62) : 0.85}
+                  fillOpacity={
+                    effLevel
+                      ? isSelected
+                        ? 0.94
+                        : isHovered
+                        ? 0.9
+                        : card
+                        ? 0.78
+                        : 0.64
+                      : 0.85
+                  }
                   stroke={isSelected ? "var(--text-primary)" : "var(--map-stroke)"}
                   strokeWidth={isSelected ? 2 : 0.75}
-                  className={clickable ? "cursor-pointer hover:opacity-95" : ""}
+                  className={
+                    clickable
+                      ? "cursor-pointer transition-[fill-opacity] duration-150 ease-craft"
+                      : ""
+                  }
                   onClick={() => {
                     if (p.key && snap) {
                       onSelectDistrict(p.key, snap.lat, snap.lon, snap.name_en, snap.name_bn);
@@ -254,34 +603,67 @@ export default function BangladeshMap({
                     }
                   }}
                   onMouseMove={(e) => {
-                    const rect = e.currentTarget.ownerSVGElement?.getBoundingClientRect();
+                    const rect = containerRef.current?.getBoundingClientRect();
                     if (!rect) return;
                     setHovered({
+                      mode: nationwideMode,
+                      key: p.key,
                       name: displayName,
                       card,
                       snap,
                       x: e.clientX - rect.left,
                       y: e.clientY - rect.top,
+                      containerW: rect.width,
+                      containerH: rect.height,
                     });
                   }}
                 />
               );
             })}
-            {/* Draw selected district outline cleanly on top of neighbor borders */}
+
+            {/* Hovered polygon crisp highlight */}
+            {activeHovered?.key &&
+              activeHovered.key !== selectedDistrict &&
+              paths
+                .filter((p) => p.key === activeHovered.key)
+                .map((p) => (
+                  <path
+                    key={`hover-${p.name}`}
+                    d={p.d}
+                    fill="none"
+                    stroke="var(--text-primary)"
+                    strokeOpacity={0.55}
+                    strokeWidth={1.35}
+                    strokeLinejoin="round"
+                    className="pointer-events-none"
+                  />
+                ))}
+
+            {/* Selected district high-contrast haloed outline on top of neighbor borders */}
             {paths
               .filter((p) => p.key === selectedDistrict)
               .map((p) => (
-                <path
-                  key={`sel-${nationwideMode ? "live" : "replay"}-${p.name}`}
-                  d={p.d}
-                  fill="none"
-                  stroke="var(--text-primary)"
-                  strokeWidth={2.2}
-                  className="pointer-events-none"
-                />
+                <g key={`sel-${nationwideMode ? "live" : "replay"}-${p.name}`} className="pointer-events-none">
+                  <path
+                    d={p.d}
+                    fill="none"
+                    stroke="var(--bg-card)"
+                    strokeOpacity={0.85}
+                    strokeWidth={4.2}
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d={p.d}
+                    fill="none"
+                    stroke="var(--text-primary)"
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                  />
+                </g>
               ))}
           </g>
 
+          {/* Lowland Vulnerability Points */}
           {showDem &&
             demGrid?.points.map((pt, idx) => {
               const card = byKey.get(pt.district);
@@ -302,6 +684,7 @@ export default function BangladeshMap({
               );
             })}
 
+          {/* Upstream Catchment Flow Arcs */}
           {showUpstream &&
             districts.map((d) => {
               const [ux, uy] = project(d.upstream_lon, d.upstream_lat);
@@ -335,6 +718,7 @@ export default function BangladeshMap({
               );
             })}
 
+          {/* Safe Shelters Layer */}
           {showShelters &&
             shelters.map((s) => {
               const [sx, sy] = project(s.lon, s.lat);
@@ -346,15 +730,17 @@ export default function BangladeshMap({
                   onClick={() => onSelectDistrict(s.district)}
                 >
                   <polygon
-                    points="0,-4.5 4,3.5 -4,3.5"
+                    points="0,-4.8 4.4,3.6 -4.4,3.6"
                     fill="var(--risk-low)"
                     stroke="var(--bg-card)"
-                    strokeWidth={1}
+                    strokeWidth={1.2}
+                    strokeLinejoin="round"
                   />
                 </g>
               );
             })}
 
+          {/* Field Reports Layer */}
           {showReports &&
             reports.map((rep) => {
               const [rx, ry] = project(rep.lon, rep.lat);
@@ -378,95 +764,210 @@ export default function BangladeshMap({
               );
             })}
 
-          {/* Major Anchor Labels (selected + key hubs so 64-district map stays readable) */}
-          {districts.map((d) => {
-            const [cx, cy] = project(d.lon, d.lat);
-            const isSel = d.district === selectedDistrict;
-            return (
-              <g
-                key={`lbl-${d.district}`}
-                transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)})`}
-                className="pointer-events-none"
-              >
-                <circle
-                  r={isSel ? 4 : 2.2}
-                  fill={isSel ? "var(--accent)" : "var(--text-primary)"}
-                  stroke="var(--bg-card)"
-                  strokeWidth={1.1}
-                />
-                <text
-                  y={-7}
-                  textAnchor="middle"
-                  className={lang === "bn" ? "font-bn" : "font-sans"}
-                  style={{
-                    fontSize: "9.5px",
-                    fontWeight: isSel ? 600 : 400,
-                    fill: "var(--map-label)",
-                    paintOrder: "stroke",
-                    stroke: "var(--map-label-stroke)",
-                    strokeWidth: 2.5,
-                    strokeLinejoin: "round",
-                  }}
-                >
-                  {lang === "bn" ? d.name_bn : d.name_en}
-                </text>
-              </g>
-            );
-          })}
+          {/* Collision-Free Priority Labels (Selected Pill + Regional Anchors + Basin Hubs) */}
+          <g className="pointer-events-none" data-testid="map-labels">
+            {placedLabels.map((lbl) => {
+              const centerX = lbl.boxX + lbl.boxW / 2;
+              const centerY = lbl.boxY + lbl.boxH / 2;
+
+              if (lbl.tier === 1) {
+                return (
+                  <g key={`lbl-${lbl.key}`} data-label-tier="selected">
+                    <circle
+                      cx={lbl.cx}
+                      cy={lbl.cy}
+                      r={lbl.dotR + 1.5}
+                      fill="var(--bg-card)"
+                      stroke="var(--text-primary)"
+                      strokeWidth={1.3}
+                    />
+                    <circle cx={lbl.cx} cy={lbl.cy} r={2.8} fill="var(--accent)" />
+                    <rect
+                      x={lbl.boxX}
+                      y={lbl.boxY}
+                      width={lbl.boxW}
+                      height={lbl.boxH}
+                      rx={5}
+                      ry={5}
+                      fill="var(--btn-primary-bg)"
+                      stroke="var(--bg-card)"
+                      strokeWidth={1.2}
+                    />
+                    <text
+                      x={centerX}
+                      y={centerY}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      className={lang === "bn" ? "font-bn" : "font-sans"}
+                      style={{
+                        fontSize: `${lbl.fontSize}px`,
+                        fontWeight: 600,
+                        fill: "var(--btn-primary-fg)",
+                      }}
+                    >
+                      {lbl.text}
+                    </text>
+                  </g>
+                );
+              }
+
+              if (lbl.tier === 2) {
+                return (
+                  <g key={`lbl-${lbl.key}`} data-label-tier="anchor">
+                    <circle
+                      cx={lbl.cx}
+                      cy={lbl.cy}
+                      r={lbl.dotR}
+                      fill="var(--text-primary)"
+                      stroke="var(--bg-card)"
+                      strokeWidth={1.1}
+                    />
+                    <rect
+                      x={lbl.boxX}
+                      y={lbl.boxY}
+                      width={lbl.boxW}
+                      height={lbl.boxH}
+                      rx={4}
+                      ry={4}
+                      fill="var(--bg-card)"
+                      fillOpacity={0.9}
+                      stroke="var(--border-strong)"
+                      strokeWidth={0.85}
+                    />
+                    <text
+                      x={centerX}
+                      y={centerY}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      className={lang === "bn" ? "font-bn" : "font-sans"}
+                      style={{
+                        fontSize: `${lbl.fontSize}px`,
+                        fontWeight: 500,
+                        fill: "var(--text-primary)",
+                      }}
+                    >
+                      {lbl.text}
+                    </text>
+                  </g>
+                );
+              }
+
+              return (
+                <g key={`lbl-${lbl.key}`} data-label-tier="basin">
+                  <circle
+                    cx={lbl.cx}
+                    cy={lbl.cy}
+                    r={lbl.dotR}
+                    fill="var(--text-secondary)"
+                    stroke="var(--bg-card)"
+                    strokeWidth={0.9}
+                  />
+                  <text
+                    x={centerX}
+                    y={centerY}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    className={lang === "bn" ? "font-bn" : "font-sans"}
+                    style={{
+                      fontSize: `${lbl.fontSize}px`,
+                      fontWeight: 500,
+                      fill: "var(--map-label)",
+                      paintOrder: "stroke",
+                      stroke: "var(--map-label-stroke)",
+                      strokeWidth: 2.8,
+                      strokeLinejoin: "round",
+                    }}
+                  >
+                    {lbl.text}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
         </svg>
 
-        {/* Legend */}
-        <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-4 px-3 py-2 rounded-lg surface-card text-[12px] text-[var(--text-secondary)]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[var(--map-high)]" /> {t.riskHigh}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[var(--map-medium)]" /> {t.riskMedium}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[var(--map-low)]" /> {t.riskLow}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[var(--accent)]" /> {t.upstreamDem}
-          </span>
-        </div>
-
-        {/* Tooltip (works across all 64 districts!) */}
-        {hovered && (hovered.card || hovered.snap) && (
+        {/* Container-Aware Floating Tooltip */}
+        {activeHovered && (activeHovered.card || activeHovered.snap) && tooltipPos && (
           <div
-            className="pointer-events-none absolute z-20 w-56 p-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-strong)] shadow-sm text-[12px]"
+            ref={tooltipRef}
+            data-testid="map-tooltip"
+            className="pointer-events-none absolute z-20 w-56 p-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-strong)] shadow-[0_8px_24px_rgba(0,0,0,0.18)] text-[12px]"
             style={{
-              left: Math.min(hovered.x + 14, 380),
-              top: Math.max(hovered.y - 14, 12),
+              left: tooltipPos.left,
+              top: tooltipPos.top,
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-[var(--text-primary)]">{hovered.name}</span>
-              <span className="num-tabular text-[var(--text-secondary)]">
-                {fmt(Math.round(((hovered.card?.probability ?? hovered.snap?.probability) || 0) * 100))}%{" "}
+              <span className="font-medium text-[var(--text-primary)] truncate">{activeHovered.name}</span>
+              <span className="inline-flex items-center gap-1.5 shrink-0 num-tabular text-[var(--text-secondary)]">
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: riskColorVar(activeHovered.card?.level ?? activeHovered.snap?.level) }}
+                />
+                {fmt(Math.round(((activeHovered.card?.probability ?? activeHovered.snap?.probability) || 0) * 100))}%{" "}
                 {lang === "bn"
-                  ? LEVEL_BN[(hovered.card?.level ?? hovered.snap?.level) || "Low"]
-                  : hovered.card?.level ?? hovered.snap?.level}
+                  ? LEVEL_BN[(activeHovered.card?.level ?? activeHovered.snap?.level) || "Low"]
+                  : activeHovered.card?.level ?? activeHovered.snap?.level}
               </span>
             </div>
             <div className="mt-1.5 space-y-1 text-[var(--text-secondary)]">
-              {hovered.snap && (
-                <div className="flex justify-between">
+              {activeHovered.snap && (
+                <div className="flex justify-between gap-2">
                   <span>{lang === "bn" ? "তাপমাত্রা" : "Temp"}</span>
-                  <span className="num-tabular text-[var(--text-primary)]">
-                    {fmt(hovered.snap.temp_c, 1)}°C ·{" "}
-                    {lang === "bn" ? hovered.snap.weather_bn : hovered.snap.weather_en}
+                  <span className="num-tabular text-[var(--text-primary)] truncate">
+                    {fmt(activeHovered.snap.temp_c, 1)}°C ·{" "}
+                    {lang === "bn" ? activeHovered.snap.weather_bn : activeHovered.snap.weather_en}
                   </span>
                 </div>
               )}
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>{t.dischargeLabel}</span>
                 <span className="num-tabular text-[var(--text-primary)]">
-                  {fmt(hovered.card?.telemetry.discharge_m3s ?? hovered.snap?.discharge_m3s ?? 0)} m³/s
+                  {fmt(activeHovered.card?.telemetry.discharge_m3s ?? activeHovered.snap?.discharge_m3s ?? 0)} m³/s
                 </span>
               </div>
             </div>
           </div>
+        )}
+      </div>
+
+      {/* Dynamic Legend Footer */}
+      <div
+        data-testid="map-legend"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-card)] text-[12px] text-[var(--text-secondary)]"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--map-high)]" /> {t.riskHigh}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--map-medium)]" /> {t.riskMedium}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--map-low)]" /> {t.riskLow}
+        </span>
+        {(showUpstream || showDem) && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[var(--accent)]" /> {upstreamLegendLabel}
+          </span>
+        )}
+        {showShelters && (
+          <span className="inline-flex items-center gap-1.5" data-testid="legend-shelters">
+            <svg width="11" height="11" viewBox="-5.5 -5.5 11 11" aria-hidden="true">
+              <polygon
+                points="0,-4.5 4.2,3.5 -4.2,3.5"
+                fill="var(--risk-low)"
+                stroke="var(--bg-card)"
+                strokeWidth="0.9"
+              />
+            </svg>
+            {t.safeShelters}
+          </span>
+        )}
+        {showReports && (
+          <span className="inline-flex items-center gap-1.5" data-testid="legend-reports">
+            <span className="w-2.5 h-2.5 rounded-full bg-[var(--risk-medium)] border border-[var(--bg-card)]" />
+            {t.fieldReportsLegend}
+          </span>
         )}
       </div>
     </div>

@@ -25,6 +25,10 @@ export const metadata: Metadata = {
   title: "FloodSense BD — কৃষক ও বন্যা পূর্বাভাস ড্যাশবোর্ড",
   description:
     "48-hour river flood forecasting, upstream rainfall telemetry, and Bangla & English alerts for farmers in Bangladesh.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon.svg",
+  },
 };
 
 export default function RootLayout({

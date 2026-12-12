@@ -14,6 +14,7 @@ import type {
   Snapshot64District,
   TelegramStatus,
   TelegramSubscriber,
+  WhatIfSimulationResult,
 } from "./types";
 
 const API_BASE =
@@ -155,6 +156,29 @@ export const simulateDistrict = (body: {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+  });
+
+export const simulateWhatIf = (
+  body: {
+    district: string;
+    shock_mm: number;
+    base_rain_24h?: number;
+    base_rain_72h?: number;
+    base_rain_7d?: number;
+    base_upstream_24h?: number;
+    base_upstream_72h?: number;
+    base_forecast_48h?: number;
+    base_discharge_ratio?: number;
+    base_discharge_trend?: number;
+    base_soil_moisture?: number;
+  },
+  signal?: AbortSignal
+) =>
+  apiFetch<WhatIfSimulationResult>("/api/simulate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
   });
 
 export const getTelegramStatus = () => apiFetch<TelegramStatus>("/api/telegram/status");

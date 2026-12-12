@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import json
+import math
 import os
 import sys
 import time
@@ -146,6 +147,20 @@ class SimulateRequest(BaseModel):
     river_level_ratio: float | None = Field(default=None, ge=0, le=3.0)
     river_trend_24h: float = Field(default=0.0, ge=-1.0, le=1.5)
     soil_moisture: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
+class WhatIfSimulateRequest(BaseModel):
+    district: str
+    shock_mm: float = Field(ge=0, le=300)
+    base_rain_24h: float = Field(default=10.0, ge=0, le=1000)
+    base_rain_72h: float = Field(default=25.0, ge=0, le=2000)
+    base_rain_7d: float = Field(default=45.0, ge=0, le=3500)
+    base_upstream_24h: float = Field(default=15.0, ge=0, le=1500)
+    base_upstream_72h: float = Field(default=35.0, ge=0, le=3000)
+    base_forecast_48h: float = Field(default=20.0, ge=0, le=1500)
+    base_discharge_ratio: float = Field(default=0.35, ge=0, le=3.0)
+    base_discharge_trend: float = Field(default=0.0, ge=-1.0, le=1.5)
+    base_soil_moisture: float = Field(default=0.55, ge=0.0, le=1.0)
 
 
 class ReportCreateRequest(BaseModel):
@@ -547,6 +562,84 @@ def simulate_district(req: SimulateRequest):
         "alert_bn": pred.alert_bn,
         "alert_en": pred.alert_en,
         "shelters": pred.shelters,
+    }
+
+
+@app.post("/api/simulate")
+def simulate_what_if(req: WhatIfSimulateRequest):
+    """Fast What-If upstream rainfall shock simulation across all 64 districts."""
+    shock = float(req.shock_mm)
+    up_24 = round(req.base_upstream_24h + shock * 0.55, 1)
+    up_72 = round(req.base_upstream_72h + shock, 1)
+    fc_48 = round(req.base_forecast_48h + shock * 0.45, 1)
+    r_24 = round(req.base_rain_24h + shock * 0.18, 1)
+    r_72 = round(req.base_rain_72h + shock * 0.40, 1)
+    r_7d = round(req.base_rain_7d + shock * 0.55, 1)
+    ratio = round(min(1.85, req.base_discharge_ratio + shock / 310.0), 3)
+    trend = round(min(0.85, req.base_discharge_trend + shock / 380.0), 3)
+    soil = round(min(0.95, req.base_soil_moisture + shock / 600.0), 3)
+
+    if req.district in DISTRICTS:
+        tm = get_model()
+        pred = predict(
+            tm,
+            req.district,
+            rain_24h=r_24,
+            rain_72h=r_72,
+            rain_7d=r_7d,
+            forecast_rain_48h=fc_48,
+            river_level_ratio=ratio,
+            river_trend_24h=trend,
+            soil_moisture=soil,
+            upstream_rain_24h=up_24,
+            upstream_rain_72h=up_72,
+            is_gauge_override=True,
+        )
+        return {
+            "district": pred.district,
+            "shock_mm": shock,
+            "probability": pred.probability,
+            "level": pred.level,
+            "discharge_ratio": ratio,
+            "upstream_rain_24h": up_24,
+            "forecast_rain_48h": fc_48,
+            "advisory_en": pred.role_alerts["farmer"]["en"],
+            "advisory_bn": pred.role_alerts["farmer"]["bn"],
+            "drivers": pred.drivers,
+        }
+
+    all_64 = {d["key"]: d for d in load_all_64_districts()}
+    if req.district not in all_64:
+        raise HTTPException(status_code=404, detail=f"Unknown district '{req.district}'")
+
+    d_info = all_64[req.district]
+    prob = round(1.0 / (1.0 + math.exp(-(4.5 * (ratio - 0.88) + 0.012 * fc_48 - 1.2))), 3)
+    level = "High" if ratio >= 1.0 or prob >= 0.55 else ("Medium" if prob >= 0.25 else "Low")
+    pct = round(prob * 100)
+    name_en = d_info["name_en"]
+    name_bn = d_info["name_bn"]
+
+    if level == "High":
+        adv_en = f"Simulated +{int(shock)} mm upstream surge pushes {name_en} to high flood risk ({pct}%) — harvest ripe paddy and move livestock to high ground."
+        adv_bn = f"সিমুলেশন (+{int(shock)} মি.মি. উজান বৃষ্টি): {name_bn}-এ বন্যার ঝুঁকি উচ্চ ({pct}%) — পাকা ধান কেটে নিরাপদ উঁচু স্থানে নিন।"
+    elif level == "Medium":
+        adv_en = f"Simulated +{int(shock)} mm upstream rain raises {name_en} to medium flood watch ({pct}%) — prepare drainage and shelter routes."
+        adv_bn = f"সিমুলেশন (+{int(shock)} মি.মি. উজান বৃষ্টি): {name_bn}-এ মাঝারি ঝুঁকি ({pct}%) — মাঠের নালা ও আশ্রয়কেন্দ্রের পথ প্রস্তুত রাখুন।"
+    else:
+        adv_en = f"Simulated +{int(shock)} mm upstream rain keeps {name_en} at low flood risk ({pct}%)."
+        adv_bn = f"সিমুলেশন (+{int(shock)} মি.মি. উজান বৃষ্টি): {name_bn}-এ ঝুঁকি এখনো কম ({pct}%)।"
+
+    return {
+        "district": req.district,
+        "shock_mm": shock,
+        "probability": prob,
+        "level": level,
+        "discharge_ratio": ratio,
+        "upstream_rain_24h": up_24,
+        "forecast_rain_48h": fc_48,
+        "advisory_en": adv_en,
+        "advisory_bn": adv_bn,
+        "drivers": [],
     }
 
 

@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { BadgeCheck, Plus, ThumbsUp } from "lucide-react";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { createReport, upvoteReport } from "@/lib/api";
-import { STATUS_BN } from "@/lib/i18n";
+import { toBnDigits } from "@/lib/i18n";
 import type { CommunityReport, DistrictCard, ReportStatus } from "@/lib/types";
 
 interface CrowdsourcedFeedProps {
@@ -15,16 +15,54 @@ interface CrowdsourcedFeedProps {
   onRefreshReports: () => Promise<void>;
 }
 
-const STATUS_META: Record<ReportStatus, { label: string; dot: string; needsDepth: boolean }> = {
-  dense_fog: { label: "Dense fog", dot: "bg-[var(--risk-medium)]", needsDepth: false },
-  crop_stress: { label: "Crop / cold stress", dot: "bg-[var(--risk-medium)]", needsDepth: false },
-  heavy_rain: { label: "Heavy rain", dot: "bg-[var(--accent)]", needsDepth: false },
-  water_rising: { label: "Water rising", dot: "bg-[var(--risk-medium)]", needsDepth: true },
-  road_blocked: { label: "Road submerged", dot: "bg-[var(--risk-medium)]", needsDepth: true },
-  embankment_risk: { label: "Embankment risk", dot: "bg-[var(--risk-high)]", needsDepth: true },
-  shelter_needed: { label: "Boat evacuation", dot: "bg-[var(--risk-high)]", needsDepth: true },
-  safe: { label: "Normal / passable", dot: "bg-[var(--risk-low)]", needsDepth: false },
-};
+type WaterPresetId = "dry" | "ankle" | "knee" | "waist" | "chest";
+
+interface WaterPreset {
+  id: WaterPresetId;
+  labelEn: string;
+  labelBn: string;
+  depthCm: number;
+  status: ReportStatus;
+  colorVar: string;
+}
+
+const WATER_PRESETS: WaterPreset[] = [
+  { id: "dry", labelEn: "Dry", labelBn: "শুকনো", depthCm: 0, status: "safe", colorVar: "var(--risk-low)" },
+  { id: "ankle", labelEn: "Ankle", labelBn: "গোড়ালি", depthCm: 15, status: "water_rising", colorVar: "var(--risk-medium)" },
+  { id: "knee", labelEn: "Knee", labelBn: "হাঁটু", depthCm: 45, status: "road_blocked", colorVar: "var(--risk-medium)" },
+  { id: "waist", labelEn: "Waist", labelBn: "কোমর", depthCm: 90, status: "embankment_risk", colorVar: "var(--risk-high)" },
+  { id: "chest", labelEn: "Chest+", labelBn: "বুক সমান", depthCm: 140, status: "shelter_needed", colorVar: "var(--risk-high)" },
+];
+
+function resolveReportWaterPreset(rep: CommunityReport): WaterPreset {
+  if (rep.water_depth_cm >= 120 || rep.status === "shelter_needed") return WATER_PRESETS[4];
+  if (rep.water_depth_cm >= 75 || rep.status === "embankment_risk") return WATER_PRESETS[3];
+  if (rep.water_depth_cm >= 35 || rep.status === "road_blocked") return WATER_PRESETS[2];
+  if (rep.water_depth_cm > 0 || rep.status === "water_rising" || rep.status === "heavy_rain") return WATER_PRESETS[1];
+  return WATER_PRESETS[0];
+}
+
+function isKneeDeepOrHigher(rep: CommunityReport): boolean {
+  return (
+    rep.water_depth_cm >= 35 ||
+    rep.status === "road_blocked" ||
+    rep.status === "embankment_risk" ||
+    rep.status === "shelter_needed"
+  );
+}
+
+function formatRelativeTime(isoDate: string, nowTs: number, lang: "en" | "bn"): string {
+  const ts = Date.parse(isoDate);
+  if (Number.isNaN(ts)) return "";
+  const diffSec = Math.max(0, Math.floor((nowTs - ts) / 1000));
+  if (diffSec < 60) return lang === "bn" ? "এইমাত্র" : "Just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return lang === "bn" ? `${toBnDigits(mins)} মি. আগে` : `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return lang === "bn" ? `${toBnDigits(hrs)} ঘ. আগে` : `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return lang === "bn" ? `${toBnDigits(days)} দিন আগে` : `${days}d ago`;
+}
 
 export default function CrowdsourcedFeed({
   reports,
@@ -37,16 +75,45 @@ export default function CrowdsourcedFeed({
   const [scope, setScope] = useState<"district" | "all">("district");
   const [showForm, setShowForm] = useState(false);
   const [locationName, setLocationName] = useState("");
-  const [status, setStatus] = useState<ReportStatus>("safe");
-  const [depth, setDepth] = useState(0);
+  const [presetId, setPresetId] = useState<WaterPresetId>("knee");
   const [reporter, setReporter] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [nowTs, setNowTs] = useState(() => Date.now());
 
-  const visibleReports =
-    scope === "all" ? reports : reports.filter((r) => r.district === selectedDistrict);
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
-  const needsDepth = STATUS_META[status].needsDepth;
+  const visibleReports = useMemo(
+    () => (scope === "all" ? reports : reports.filter((r) => r.district === selectedDistrict)),
+    [reports, scope, selectedDistrict]
+  );
+
+  const selectedPreset = useMemo(
+    () => WATER_PRESETS.find((p) => p.id === presetId) ?? WATER_PRESETS[2],
+    [presetId]
+  );
+
+  const activeCard = districts.find((d) => d.district === selectedDistrict);
+  const activeName =
+    selectedLabel ||
+    (activeCard
+      ? lang === "bn"
+        ? activeCard.name_bn
+        : activeCard.name_en
+      : selectedDistrict);
+
+  const sixHoursMs = 6 * 60 * 60 * 1000;
+  const recentKneePlusCount = useMemo(() => {
+    const pool = scope === "all" ? reports : reports.filter((r) => r.district === selectedDistrict);
+    return pool.filter((r) => {
+      const ts = Date.parse(r.created_at);
+      const isRecent = !Number.isNaN(ts) && nowTs - ts <= sixHoursMs;
+      return isRecent && isKneeDeepOrHigher(r);
+    }).length;
+  }, [reports, scope, selectedDistrict, nowTs, sixHoursMs]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -54,17 +121,18 @@ export default function CrowdsourcedFeed({
     try {
       await createReport({
         district: selectedDistrict,
-        location_name: locationName || activeName,
-        status,
-        water_depth_cm: needsDepth ? depth : 0,
-        reporter_name: reporter || (lang === "bn" ? "স্থানীয় কৃষক" : "Local Farmer"),
-        note,
+        location_name: locationName.trim() || activeName,
+        status: selectedPreset.status,
+        water_depth_cm: selectedPreset.depthCm,
+        reporter_name: reporter.trim() || (lang === "bn" ? "স্থানীয় কৃষক" : "Local Farmer"),
+        note: note.trim(),
       });
       setLocationName("");
       setNote("");
-      setDepth(0);
+      setPresetId("knee");
       setShowForm(false);
       await onRefreshReports();
+      setNowTs(Date.now());
     } finally {
       setSubmitting(false);
     }
@@ -75,14 +143,11 @@ export default function CrowdsourcedFeed({
     await onRefreshReports();
   }
 
-  const activeCard = districts.find((d) => d.district === selectedDistrict);
-  const activeName =
-    selectedLabel ||
-    (activeCard
-      ? lang === "bn"
-        ? activeCard.name_bn
-        : activeCard.name_en
-      : selectedDistrict);
+  const scopeTitle = scope === "all" ? (lang === "bn" ? "সারা দেশ" : "Bangladesh") : activeName;
+  const summaryText =
+    lang === "bn"
+      ? `গত ৬ ঘণ্টায় ${scopeTitle}-এ হাঁটু-সমান বা বেশি পানির ${toBnDigits(recentKneePlusCount)}টি মাঠ তথ্য`
+      : `${recentKneePlusCount} knee-deep+ ${recentKneePlusCount === 1 ? "report" : "reports"} in ${scopeTitle} in last 6h`;
 
   return (
     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 space-y-3">
@@ -117,6 +182,7 @@ export default function CrowdsourcedFeed({
 
         <button
           type="button"
+          data-testid="toggle-add-report-btn"
           onClick={() => setShowForm((v) => !v)}
           className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-primary)] transition-opacity hover:opacity-90"
         >
@@ -125,64 +191,93 @@ export default function CrowdsourcedFeed({
         </button>
       </div>
 
+      {/* Corroboration Summary Counter */}
+      <div
+        data-testid="reports-summary"
+        className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[12px] num-tabular ${
+          recentKneePlusCount > 0
+            ? "bg-[var(--risk-high)]/8 border-[var(--risk-high)]/25 text-[var(--text-primary)]"
+            : "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-secondary)]"
+        }`}
+      >
+        <span
+          className={`w-2 h-2 rounded-full shrink-0 ${
+            recentKneePlusCount > 0 ? "bg-[var(--risk-high)]" : "bg-[var(--text-muted)]"
+          }`}
+        />
+        <span>{summaryText}</span>
+      </div>
+
       {showForm && (
         <form
+          data-testid="report-form"
           onSubmit={handleSubmit}
-          className="space-y-2 p-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px]"
+          className="space-y-3 p-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px]"
         >
-          <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1.5">
+            <div className="text-[11px] text-[var(--text-muted)]">
+              {lang === "bn" ? "পানির উচ্চতা নির্বাচন করুন" : "Select water level"}
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Water level">
+              {WATER_PRESETS.map((preset) => {
+                const active = preset.id === presetId;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`water-preset-${preset.id}`}
+                    onClick={() => setPresetId(preset.id)}
+                    className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[11.5px] font-medium transition-colors ${
+                      active
+                        ? "bg-[var(--bg-raised)] border-[var(--border-strong)] text-[var(--text-primary)]"
+                        : "bg-[var(--bg-card)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: preset.colorVar }}
+                    />
+                    <span>{lang === "bn" ? preset.labelBn : preset.labelEn}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
               type="text"
               required
+              data-testid="report-location-input"
               placeholder={t.locationPlaceholder}
               value={locationName}
               onChange={(e) => setLocationName(e.target.value)}
               className="h-8 px-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
             />
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value as ReportStatus)}
-              className="h-8 px-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[var(--text-primary)]"
-            >
-              {Object.entries(STATUS_META).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {lang === "bn" ? STATUS_BN[k] || v.label : v.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={`grid ${needsDepth ? "grid-cols-2" : "grid-cols-1"} gap-2`}>
-            {needsDepth && (
-              <input
-                type="number"
-                min={0}
-                max={600}
-                value={depth}
-                onChange={(e) => setDepth(Number(e.target.value) || 0)}
-                placeholder={t.depthPlaceholder}
-                className="h-8 px-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] num-tabular text-[var(--text-primary)]"
-              />
-            )}
             <input
               type="text"
+              data-testid="report-reporter-input"
               placeholder={t.reporterPlaceholder}
               value={reporter}
               onChange={(e) => setReporter(e.target.value)}
               className="h-8 px-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
             />
           </div>
+
           <textarea
             rows={2}
-            required
-            placeholder={t.notePlaceholder}
+            data-testid="report-note-input"
+            placeholder={t.optionalNotePlaceholder}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             className="w-full p-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
           />
+
           <button
             type="submit"
             disabled={submitting}
-            className="w-full h-8 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-medium transition-opacity hover:opacity-90"
+            data-testid="submit-report-btn"
+            className="w-full h-8 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {submitting ? t.submitting : t.submitReport}
           </button>
@@ -198,43 +293,64 @@ export default function CrowdsourcedFeed({
           </p>
           <p className="text-[12px] text-[var(--text-muted)]">
             {lang === "bn"
-              ? "কুয়াশা, বৃষ্টি, ফসল বা পানির অবস্থা জানাতে উপরের বোতামে চাপুন"
-              : "Use the button above to share local fog, rain, crop, or water conditions"}
+              ? "পানির উচ্চতা, ফসল বা রাস্তার অবস্থা জানাতে উপরের বোতামে চাপুন"
+              : "Tap Add above to report water depth, crop, or road status"}
           </p>
         </div>
       ) : (
-        <div className="max-h-60 overflow-y-auto divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
+        <div
+          data-testid="reports-list"
+          className="max-h-60 overflow-y-auto divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]"
+        >
           {visibleReports.map((rep) => {
-            const meta = STATUS_META[rep.status] || STATUS_META.safe;
-            const statusLabel = lang === "bn" ? STATUS_BN[rep.status] || meta.label : meta.label;
+            const preset = resolveReportWaterPreset(rep);
+            const relTime = formatRelativeTime(rep.created_at, nowTs, lang);
+            const depthDisplay =
+              rep.water_depth_cm > 0
+                ? `${lang === "bn" ? preset.labelBn : preset.labelEn} · ${fmt(rep.water_depth_cm)} cm`
+                : lang === "bn"
+                ? preset.labelBn
+                : preset.labelEn;
+
             return (
               <div key={rep.id} className="py-3 first:pt-2.5 last:pb-0 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]">
-                    <span>{rep.location_name}</span>
+                  <div className="flex items-center gap-1.5 min-w-0 text-[13px] font-medium text-[var(--text-primary)]">
+                    <span className="truncate">{rep.location_name}</span>
                     {rep.verified && (
-                      <span title="Community verified">
+                      <span title="Community verified" className="shrink-0">
                         <BadgeCheck className="w-4 h-4 text-[var(--accent)]" strokeWidth={1.5} />
                       </span>
                     )}
                   </div>
-                  <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-                    <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
-                    {statusLabel}
+                  <span
+                    data-testid="report-level-badge"
+                    className="inline-flex items-center gap-1.5 shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium border num-tabular"
+                    style={{
+                      color: preset.colorVar,
+                      borderColor: `color-mix(in srgb, ${preset.colorVar} 35%, transparent)`,
+                      backgroundColor: `color-mix(in srgb, ${preset.colorVar} 10%, transparent)`,
+                    }}
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: preset.colorVar }}
+                    />
+                    <span>{depthDisplay}</span>
                   </span>
                 </div>
                 {rep.note && (
                   <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{rep.note}</p>
                 )}
-                <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-                  <span className="num-tabular">
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
+                  <span className="num-tabular truncate">
                     {rep.district}
-                    {rep.water_depth_cm > 0 ? ` · ${fmt(rep.water_depth_cm)} cm` : ""} · {rep.reporter_name}
+                    {relTime ? ` · ${relTime}` : ""} · {rep.reporter_name}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleUpvote(rep.id)}
-                    className="inline-flex items-center gap-1.5 h-7 px-2 rounded-[6px] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[var(--text-secondary)] num-tabular transition-colors"
+                    className="inline-flex items-center gap-1.5 h-7 px-2 rounded-[6px] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[var(--text-secondary)] num-tabular shrink-0 transition-colors"
                   >
                     <ThumbsUp className="w-3 h-3" strokeWidth={1.5} />
                     <span>{fmt(rep.upvotes)}</span>

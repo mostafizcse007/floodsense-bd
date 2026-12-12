@@ -7,6 +7,70 @@ import type { LocationPackage } from "@/lib/types";
 
 interface FarmerConditionsAndActionsProps {
   pkg: LocationPackage;
+  isUpdating?: boolean;
+}
+
+interface AqiBandMeta {
+  labelEn: string;
+  labelBn: string;
+  adviceEn: string;
+  adviceBn: string;
+  colorVar: string;
+}
+
+function getAqiBandMeta(aqi: number): AqiBandMeta {
+  if (aqi <= 50) {
+    return {
+      labelEn: "Good",
+      labelBn: "ভালো",
+      adviceEn: "Clean air — safe for all outdoor farm work.",
+      adviceBn: "বাতাস পরিষ্কার — সব ধরনের মাঠের কাজ নিরাপদ।",
+      colorVar: "var(--risk-low)",
+    };
+  }
+  if (aqi <= 100) {
+    return {
+      labelEn: "Moderate",
+      labelBn: "সহনীয়",
+      adviceEn: "Acceptable air; sensitive people pace heavy work.",
+      adviceBn: "সহনীয় বাতাস; সংবেদনশীলরা ভারী কাজ ধীরে করুন।",
+      colorVar: "var(--risk-medium)",
+    };
+  }
+  if (aqi <= 150) {
+    return {
+      labelEn: "Unhealthy for Sensitive",
+      labelBn: "সংবেদনশীলদের জন্য অস্বাস্থ্যকর",
+      adviceEn: "Sensitive groups limit prolonged outdoor exertion.",
+      adviceBn: "সংবেদনশীলরা দীর্ঘ সময় বাইরে পরিশ্রম কমান।",
+      colorVar: "var(--aqi-sensitive)",
+    };
+  }
+  if (aqi <= 200) {
+    return {
+      labelEn: "Unhealthy",
+      labelBn: "অস্বাস্থ্যকর",
+      adviceEn: "Reduce heavy outdoor work; wear a mask.",
+      adviceBn: "বাইরে ভারী কাজ কমান ও মাস্ক ব্যবহার করুন।",
+      colorVar: "var(--risk-high)",
+    };
+  }
+  if (aqi <= 300) {
+    return {
+      labelEn: "Very Unhealthy",
+      labelBn: "খুবই অস্বাস্থ্যকর",
+      adviceEn: "Health alert: avoid strenuous outdoor labor; wear N95.",
+      adviceBn: "স্বাস্থ্য সতর্কতা: বাইরে কঠোর শ্রম এড়ান ও মাস্ক পরুন।",
+      colorVar: "var(--aqi-very-unhealthy)",
+    };
+  }
+  return {
+    labelEn: "Hazardous",
+    labelBn: "বিপজ্জনক",
+    adviceEn: "Emergency air quality — stay indoors as much as possible.",
+    adviceBn: "জরুরি বায়ু সতর্কতা — যথাসম্ভব ঘরের ভেতরে থাকুন।",
+    colorVar: "var(--aqi-hazardous)",
+  };
 }
 
 const SHELTER_KIND_LABELS: Record<string, { en: string; bn: string }> = {
@@ -71,9 +135,11 @@ function resolveSeasonalRegime(pkg: LocationPackage, lang: "en" | "bn") {
 
 export default function FarmerConditionsAndActions({
   pkg,
+  isUpdating = false,
 }: FarmerConditionsAndActionsProps) {
   const { lang, t, fmt } = usePrefs();
   const { current, flood, advisories, location, shelters, sources } = pkg;
+  const aqiMeta = current.us_aqi !== null ? getAqiBandMeta(current.us_aqi) : null;
   const topShelter = shelters[0];
   const seasonal = resolveSeasonalRegime(pkg, lang);
   const isDrainageIndex = flood.hydrology_mode === "drainage_index";
@@ -114,7 +180,11 @@ export default function FarmerConditionsAndActions({
     : "";
 
   return (
-    <div className="space-y-4">
+    <div
+      className={`space-y-4 transition-opacity duration-200 ease-craft ${
+        isUpdating ? "opacity-70" : "opacity-100"
+      }`}
+    >
       {/* 3 Total-Package Farmer Action Cards (Seasonal + Spray/Harvest + Nearest Safe Shelter) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-xl surface-card p-4 space-y-2">
@@ -288,10 +358,41 @@ export default function FarmerConditionsAndActions({
             <span>{t.airCropTile}</span>
             <CloudFog className="w-4 h-4" strokeWidth={1.5} />
           </div>
-          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
-            {current.us_aqi !== null ? `AQI ${fmt(current.us_aqi)}` : `ET₀ ${fmt(current.et0_mm, 1)}`}
-          </div>
-          <div className="text-[12px] num-tabular text-[var(--text-secondary)]">
+          {current.us_aqi !== null && aqiMeta ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
+                  AQI {fmt(current.us_aqi)}
+                </span>
+                <span
+                  data-testid="aqi-badge"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border leading-tight"
+                  style={{
+                    color: aqiMeta.colorVar,
+                    borderColor: `color-mix(in srgb, ${aqiMeta.colorVar} 35%, transparent)`,
+                    backgroundColor: `color-mix(in srgb, ${aqiMeta.colorVar} 12%, transparent)`,
+                  }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: aqiMeta.colorVar }}
+                  />
+                  <span>{lang === "bn" ? aqiMeta.labelBn : aqiMeta.labelEn}</span>
+                </span>
+              </div>
+              <p
+                data-testid="aqi-guidance"
+                className="text-[11.5px] leading-snug text-[var(--text-secondary)]"
+              >
+                {lang === "bn" ? aqiMeta.adviceBn : aqiMeta.adviceEn}
+              </p>
+            </>
+          ) : (
+            <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
+              ET₀ {fmt(current.et0_mm, 1)}
+            </div>
+          )}
+          <div className="text-[11px] num-tabular text-[var(--text-muted)]">
             ET₀ {fmt(current.et0_mm, 1)} mm/d · UV {fmt(current.uv_max, 0)}
           </div>
         </div>

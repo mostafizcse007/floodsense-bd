@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { History, Moon, RefreshCw, Sun } from "lucide-react";
+import { History, MapPinOff, Moon, PhoneCall, RefreshCw, Sun, WifiOff, X } from "lucide-react";
 import BangladeshMap from "@/components/BangladeshMap";
 import BenchmarkModal from "@/components/BenchmarkModal";
 import CrowdsourcedFeed from "@/components/CrowdsourcedFeed";
+import DashboardSkeleton from "@/components/DashboardSkeleton";
 import FarmerConditionsAndActions from "@/components/FarmerConditionsAndActions";
 import FarmerHeroCard from "@/components/FarmerHeroCard";
 import HydrographChart from "@/components/HydrographChart";
@@ -20,6 +21,7 @@ import {
   getReplayData,
   getReports,
   getShelters,
+  simulateWhatIf,
 } from "@/lib/api";
 import type {
   CommunityReport,
@@ -30,7 +32,82 @@ import type {
   LocationPackage,
   Shelter,
   Snapshot64District,
+  WhatIfSimulationResult,
 } from "@/lib/types";
+
+const OFFLINE_CACHE_KEY = "floodsense_offline_cache_v1";
+
+interface OfflineSnapshotBundle {
+  savedAt: number;
+  selectedDistrict: string;
+  locationPkg: LocationPackage | null;
+  livePayload: ForecastPayload | null;
+  snapshot64: Snapshot64District[];
+  shelters: Shelter[];
+  reports: CommunityReport[];
+  geojson: GeoJSONCollection | null;
+}
+
+function readOfflineSnapshot(): OfflineSnapshotBundle | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as OfflineSnapshotBundle;
+    if (!parsed || typeof parsed !== "object" || !parsed.locationPkg) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeOfflineSnapshot(bundle: OfflineSnapshotBundle): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify(bundle));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function computeClientWhatIfFallback(
+  pkg: LocationPackage,
+  districtKey: string,
+  shockMm: number,
+  card?: DistrictCard
+): WhatIfSimulationResult {
+  const baseRatio = card?.telemetry.discharge_ratio ?? pkg.flood.discharge_ratio ?? 0.35;
+  const baseForecast48 = card?.telemetry.forecast_rain_48h ?? pkg.flood.forecast_rain_48h ?? 20;
+  const baseUp24 = card?.telemetry.upstream_rain_24h ?? pkg.flood.upstream_rain_24h ?? 15;
+  const up24 = Math.round((baseUp24 + shockMm * 0.55) * 10) / 10;
+  const fc48 = Math.round((baseForecast48 + shockMm * 0.45) * 10) / 10;
+  const ratio = Math.min(1.85, Math.round((baseRatio + shockMm / 310) * 1000) / 1000);
+  const prob = Math.round((1 / (1 + Math.exp(-(4.5 * (ratio - 0.88) + 0.012 * fc48 - 1.2)))) * 1000) / 1000;
+  const level = ratio >= 1.0 || prob >= 0.55 ? "High" : prob >= 0.25 ? "Medium" : "Low";
+  const pct = Math.round(prob * 100);
+  return {
+    district: districtKey,
+    shock_mm: shockMm,
+    probability: prob,
+    level,
+    discharge_ratio: ratio,
+    upstream_rain_24h: up24,
+    forecast_rain_48h: fc48,
+    advisory_en:
+      level === "High"
+        ? `Simulated +${shockMm} mm upstream rain pushes ${pkg.location.district_name_en} to high risk (${pct}%) — harvest ripe paddy and move livestock to high ground.`
+        : level === "Medium"
+        ? `Simulated +${shockMm} mm upstream rain raises ${pkg.location.district_name_en} to medium flood watch (${pct}%).`
+        : `Simulated +${shockMm} mm upstream rain keeps ${pkg.location.district_name_en} at low flood risk (${pct}%).`,
+    advisory_bn:
+      level === "High"
+        ? `সিমুলেশন (+${shockMm} মি.মি.): ${pkg.location.district_name_bn}-এ বন্যার ঝুঁকি উচ্চ (${pct}%) — পাকা ধান কেটে নিরাপদ উঁচু স্থানে নিন।`
+        : level === "Medium"
+        ? `সিমুলেশন (+${shockMm} মি.মি.): ${pkg.location.district_name_bn}-এ মাঝারি ঝুঁকি (${pct}%)।`
+        : `সিমুলেশন (+${shockMm} মি.মি.): ${pkg.location.district_name_bn}-এ ঝুঁকি এখনো কম (${pct}%)।`,
+    drivers: [],
+  };
+}
 
 function replayCardToPackage(card: DistrictCard): LocationPackage {
   return {
@@ -174,10 +251,18 @@ export default function FloodSenseApp() {
 
   const [showBenchmark, setShowBenchmark] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [isSwitchingPlace, setIsSwitchingPlace] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const [isOffline, setIsOffline] = useState(false);
+  const [usingOfflineCache, setUsingOfflineCache] = useState(false);
+  const [shockMm, setShockMm] = useState(0);
+  const [simResult, setSimResult] = useState<WhatIfSimulationResult | null>(null);
+  const [isSimulating, setIsSimulating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const modeAbortRef = useRef<AbortController | null>(null);
   const placeAbortRef = useRef<AbortController | null>(null);
+  const simAbortRef = useRef<AbortController | null>(null);
 
   const refreshReports = useCallback(async () => {
     const r = await getReports();
@@ -196,6 +281,9 @@ export default function FloodSenseApp() {
       placeAbortRef.current?.abort();
       const controller = new AbortController();
       placeAbortRef.current = controller;
+      setShockMm(0);
+      setSimResult(null);
+      setIsSwitchingPlace(true);
 
       if (switchToLive) {
         modeAbortRef.current?.abort();
@@ -218,13 +306,38 @@ export default function FloodSenseApp() {
           liveDistrict: resolvedKey,
           selectedDistrict: prev.mode === "live" || switchToLive ? resolvedKey : prev.selectedDistrict,
         }));
+        setLastUpdatedAt(Date.now());
+        setUsingOfflineCache(false);
+        setError(null);
         setGpsBanner(null);
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
-        setError(err instanceof Error ? err.message : "Failed to load location forecast");
+        const cached = readOfflineSnapshot();
+        const offlineNow = typeof navigator !== "undefined" && !navigator.onLine;
+        if (cached && (offlineNow || !view.locationPkg)) {
+          setIsOffline(offlineNow);
+          setUsingOfflineCache(true);
+          setView((prev) => ({
+            ...prev,
+            locationPkg: prev.locationPkg ?? cached.locationPkg,
+            livePayload: prev.livePayload ?? cached.livePayload,
+            snapshot64: prev.snapshot64.length > 0 ? prev.snapshot64 : cached.snapshot64,
+            selectedDistrict: prev.locationPkg ? prev.selectedDistrict : cached.selectedDistrict,
+          }));
+          if (cached.geojson) setGeojson((g) => g ?? cached.geojson);
+          if (cached.shelters.length > 0) setShelters((s) => (s.length > 0 ? s : cached.shelters));
+          if (cached.reports.length > 0) setReports((r) => (r.length > 0 ? r : cached.reports));
+          setLastUpdatedAt((prev) => prev ?? cached.savedAt);
+        } else {
+          setError(err instanceof Error ? err.message : "Failed to load location forecast");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsSwitchingPlace(false);
+        }
       }
     },
-    []
+    [view.locationPkg]
   );
 
   const detectGpsLocation = useCallback(
@@ -275,15 +388,92 @@ export default function FloodSenseApp() {
         livePayload: live,
         snapshot64: snap.districts,
       }));
+      const parsed = live.generated_at ? Date.parse(live.generated_at) : NaN;
+      setLastUpdatedAt((prev) => prev ?? (Number.isNaN(parsed) ? Date.now() : parsed));
+      setUsingOfflineCache(false);
     } catch (err) {
       if ((err as Error)?.name === "AbortError") return;
-      setError(err instanceof Error ? err.message : "Failed to load live forecast");
+      const cached = readOfflineSnapshot();
+      const offlineNow = typeof navigator !== "undefined" && !navigator.onLine;
+      if (cached && (offlineNow || !view.livePayload)) {
+        setIsOffline(offlineNow);
+        setUsingOfflineCache(true);
+        setView((prev) => ({
+          ...prev,
+          livePayload: prev.livePayload ?? cached.livePayload,
+          snapshot64: prev.snapshot64.length > 0 ? prev.snapshot64 : cached.snapshot64,
+          locationPkg: prev.locationPkg ?? cached.locationPkg,
+        }));
+        setLastUpdatedAt((prev) => prev ?? cached.savedAt);
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to load live forecast");
+      }
     } finally {
       if (!controller.signal.aborted) {
         setLoading(false);
       }
     }
+  }, [view.livePayload]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => {
+      setIsOffline(true);
+      const cached = readOfflineSnapshot();
+      if (cached) {
+        setUsingOfflineCache(true);
+        setView((prev) => ({
+          ...prev,
+          locationPkg: prev.locationPkg ?? cached.locationPkg,
+          livePayload: prev.livePayload ?? cached.livePayload,
+          snapshot64: prev.snapshot64.length > 0 ? prev.snapshot64 : cached.snapshot64,
+        }));
+        setGeojson((g) => g ?? cached.geojson);
+        setShelters((s) => (s.length > 0 ? s : cached.shelters));
+        setReports((r) => (r.length > 0 ? r : cached.reports));
+        setLastUpdatedAt((prev) => prev ?? cached.savedAt);
+      }
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    if (!navigator.onLine) {
+      window.setTimeout(handleOffline, 0);
+    }
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!view.locationPkg || view.mode !== "live") return;
+    writeOfflineSnapshot({
+      savedAt: lastUpdatedAt ?? Date.now(),
+      selectedDistrict: view.selectedDistrict,
+      locationPkg: view.locationPkg,
+      livePayload: view.livePayload,
+      snapshot64: view.snapshot64,
+      shelters,
+      reports,
+      geojson,
+    });
+  }, [
+    view.locationPkg,
+    view.livePayload,
+    view.snapshot64,
+    view.selectedDistrict,
+    view.mode,
+    lastUpdatedAt,
+    shelters,
+    reports,
+    geojson,
+  ]);
 
   useEffect(() => {
     Promise.all([getGeoJSON(), getDemGrid(), getShelters(), getReports()])
@@ -302,8 +492,15 @@ export default function FloodSenseApp() {
     return () => {
       modeAbortRef.current?.abort();
       placeAbortRef.current?.abort();
+      simAbortRef.current?.abort();
     };
   }, [loadLive, loadPlace, detectGpsLocation]);
+
+  useEffect(() => {
+    if (!gpsBanner) return;
+    const id = window.setTimeout(() => setGpsBanner(null), 8000);
+    return () => window.clearTimeout(id);
+  }, [gpsBanner]);
 
   const activePayload = view.mode === "replay_2022" ? view.replayPayload : view.livePayload;
 
@@ -323,6 +520,117 @@ export default function FloodSenseApp() {
     return view.locationPkg;
   }, [view.mode, activeReplayCard, view.locationPkg]);
 
+  // Debounced What-If upstream rainfall simulation (250ms)
+  useEffect(() => {
+    simAbortRef.current?.abort();
+    if (view.mode !== "live" || shockMm <= 0 || !view.locationPkg) {
+      return;
+    }
+
+    const pkg = view.locationPkg;
+    const districtKey = view.selectedDistrict || pkg.location.nearest_district;
+    const card = view.livePayload?.districts.find((d) => d.district === districtKey);
+    const controller = new AbortController();
+    simAbortRef.current = controller;
+
+    const timer = window.setTimeout(async () => {
+      setIsSimulating(true);
+      try {
+        const res = await simulateWhatIf(
+          {
+            district: districtKey,
+            shock_mm: shockMm,
+            base_rain_24h: card?.telemetry.rain_24h ?? pkg.flood.rain_24h,
+            base_rain_72h: card?.telemetry.rain_72h ?? pkg.flood.rain_24h * 2.2,
+            base_rain_7d: card?.telemetry.rain_7d ?? pkg.flood.rain_24h * 3.5,
+            base_upstream_24h: card?.telemetry.upstream_rain_24h ?? pkg.flood.upstream_rain_24h,
+            base_upstream_72h: card?.telemetry.upstream_rain_72h ?? pkg.flood.upstream_rain_24h * 2.1,
+            base_forecast_48h: card?.telemetry.forecast_rain_48h ?? pkg.flood.forecast_rain_48h,
+            base_discharge_ratio: card?.telemetry.discharge_ratio ?? pkg.flood.discharge_ratio,
+            base_discharge_trend: card?.telemetry.discharge_trend_24h ?? 0,
+            base_soil_moisture: card?.telemetry.soil_moisture ?? pkg.current.soil_moisture,
+          },
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setSimResult(res);
+        }
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        setSimResult(computeClientWhatIfFallback(pkg, districtKey, shockMm, card));
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsSimulating(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [shockMm, view.mode, view.selectedDistrict, view.locationPkg, view.livePayload]);
+
+  const activeSim = view.mode === "live" && shockMm > 0 && simResult?.district === view.selectedDistrict ? simResult : null;
+
+  const effectivePkg = useMemo(() => {
+    if (!activePkg || !activeSim) return activePkg;
+    return {
+      ...activePkg,
+      flood: {
+        ...activePkg.flood,
+        probability: activeSim.probability,
+        level: activeSim.level,
+        discharge_ratio: activeSim.discharge_ratio,
+        upstream_rain_24h: activeSim.upstream_rain_24h,
+        forecast_rain_48h: activeSim.forecast_rain_48h,
+      },
+      advisories: {
+        ...activePkg.advisories,
+        farming_status: {
+          level: activeSim.level,
+          en: activeSim.advisory_en,
+          bn: activeSim.advisory_bn,
+        },
+      },
+    };
+  }, [activePkg, activeSim]);
+
+  const effectiveDistricts = useMemo(() => {
+    const base = activePayload?.districts || [];
+    if (!activeSim) return base;
+    return base.map((d) =>
+      d.district === activeSim.district
+        ? {
+            ...d,
+            probability: activeSim.probability,
+            level: activeSim.level,
+            telemetry: {
+              ...d.telemetry,
+              discharge_ratio: activeSim.discharge_ratio,
+              upstream_rain_24h: activeSim.upstream_rain_24h,
+              forecast_rain_48h: activeSim.forecast_rain_48h,
+            },
+          }
+        : d
+    );
+  }, [activePayload?.districts, activeSim]);
+
+  const effectiveSnapshot64 = useMemo(() => {
+    if (view.mode !== "live") return [];
+    if (!activeSim) return view.snapshot64;
+    return view.snapshot64.map((s) =>
+      s.district === activeSim.district
+        ? {
+            ...s,
+            probability: activeSim.probability,
+            level: activeSim.level,
+            discharge_ratio: activeSim.discharge_ratio,
+          }
+        : s
+    );
+  }, [view.mode, view.snapshot64, activeSim]);
+
   const returnToLive = useCallback(() => {
     modeAbortRef.current?.abort();
     setView((prev) => ({
@@ -337,6 +645,8 @@ export default function FloodSenseApp() {
 
   const enterReplay2022 = useCallback(async () => {
     modeAbortRef.current?.abort();
+    setShockMm(0);
+    setSimResult(null);
     if (view.replayPayload) {
       setView((prev) => ({
         ...prev,
@@ -384,6 +694,8 @@ export default function FloodSenseApp() {
     : lang === "bn"
     ? "ঢাকা"
     : "Dhaka";
+
+  const isUpdating = isSwitchingPlace || (loading && Boolean(activePkg));
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
@@ -529,35 +841,103 @@ export default function FloodSenseApp() {
             </button>
           </div>
         </div>
+        {isUpdating && (
+          <div
+            data-testid="district-loading-bar"
+            className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-[var(--border-hairline)]"
+          >
+            <div className="h-full w-1/3 bg-[var(--accent)] progress-glide" />
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
       <main className="flex-1 max-w-[1320px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-        {gpsBanner && (
-          <div className="px-4 py-2.5 rounded-xl surface-card text-[12px] text-[var(--text-secondary)]">
-            {gpsBanner}
+        {(isOffline || usingOfflineCache) && (
+          <div
+            data-testid="offline-banner"
+            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[var(--risk-medium)]/12 border border-[var(--risk-medium)]/35 text-[12.5px] text-[var(--text-primary)]"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <WifiOff className="w-4 h-4 text-[var(--risk-medium)] shrink-0" strokeWidth={1.75} />
+              <div className="space-y-0.5">
+                <div className="font-medium">{t.offlineBanner}</div>
+                {(() => {
+                  const offlineShelter =
+                    effectivePkg?.shelters[0] ??
+                    shelters.find((s) => s.district === view.selectedDistrict) ??
+                    shelters[0];
+                  return offlineShelter ? (
+                    <div className="text-[11.5px] text-[var(--text-secondary)]">
+                      {t.shelterCardTitle}:{" "}
+                      {lang === "bn" ? offlineShelter.name_bn : offlineShelter.name_en}
+                      {offlineShelter.distance_km !== undefined
+                        ? ` (${fmt(offlineShelter.distance_km, 1)} km)`
+                        : ""}
+                    </div>
+                  ) : null;
+                })()}
+              </div>
+            </div>
+            <a
+              href="tel:999"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--risk-high)] text-white text-[12px] font-medium shrink-0 hover:opacity-90 transition-opacity"
+            >
+              <PhoneCall className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>{t.emergency999}</span>
+            </a>
           </div>
         )}
-        {error && (
+        {gpsBanner && (
+          <div
+            data-testid="gps-toast"
+            role="status"
+            className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl surface-card border-[var(--border-strong)] text-[12.5px] text-[var(--text-primary)]"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <MapPinOff className="w-4 h-4 text-[var(--risk-medium)] shrink-0" strokeWidth={1.5} />
+              <span>{gpsBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setGpsBanner(null)}
+              aria-label="Dismiss"
+              className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)] transition-colors"
+            >
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
+        )}
+        {error && !(isOffline || usingOfflineCache) && (
           <div className="p-4 rounded-xl surface-card border-[var(--risk-high)] text-[13px] text-[var(--risk-high)]">
             {error}
           </div>
         )}
 
-        {activePkg ? (
+        {effectivePkg ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left: Weather + Flood Hero + Seasonal Farmer Advisories + Telegram Bot */}
             <div className="lg:col-span-7 space-y-4">
               <FarmerHeroCard
-                pkg={activePkg}
+                pkg={effectivePkg}
                 isReplay={view.mode === "replay_2022"}
+                isUpdating={isUpdating}
+                lastUpdatedAt={lastUpdatedAt}
+                shockMm={shockMm}
+                isSimulating={isSimulating}
+                onChangeShockMm={(mm) => {
+                  setShockMm(mm);
+                  if (mm === 0) {
+                    setSimResult(null);
+                  }
+                }}
                 onToggleDemoFlood={toggleQuickFloodDemo}
               />
-              <FarmerConditionsAndActions pkg={activePkg} />
+              <FarmerConditionsAndActions pkg={effectivePkg} isUpdating={isUpdating} />
               <TelegramAlertCard
-                districtKey={activePkg.location.nearest_district}
+                districtKey={effectivePkg.location.nearest_district}
                 districtName={
-                  lang === "bn" ? activePkg.location.district_name_bn : activePkg.location.district_name_en
+                  lang === "bn" ? effectivePkg.location.district_name_bn : effectivePkg.location.district_name_en
                 }
               />
             </div>
@@ -567,8 +947,8 @@ export default function FloodSenseApp() {
               <BangladeshMap
                 geojson={geojson}
                 demGrid={demGrid}
-                districts={activePayload?.districts || []}
-                snapshot64={view.mode === "live" ? view.snapshot64 : []}
+                districts={effectiveDistricts}
+                snapshot64={effectiveSnapshot64}
                 nationwideMode={view.mode === "live"}
                 selectedDistrict={view.selectedDistrict}
                 onSelectDistrict={(key, lat, lon, nameEn, nameBn) => {
@@ -588,19 +968,19 @@ export default function FloodSenseApp() {
                 reports={reports}
               />
               <HydrographChart
-                points={activePkg.hydrograph}
-                riverName={activePkg.location.river_name}
-                upstreamName={activePkg.location.upstream_name}
-                hydrologyMode={activePkg.flood.hydrology_mode}
+                points={effectivePkg.hydrograph}
+                riverName={effectivePkg.location.river_name}
+                upstreamName={effectivePkg.location.upstream_name}
+                hydrologyMode={effectivePkg.flood.hydrology_mode}
                 calibrationBadge={
                   lang === "bn"
-                    ? activePkg.flood.calibration_badge_bn
-                    : activePkg.flood.calibration_badge_en
+                    ? effectivePkg.flood.calibration_badge_bn
+                    : effectivePkg.flood.calibration_badge_en
                 }
               />
               <CrowdsourcedFeed
                 reports={reports}
-                districts={activePayload?.districts || []}
+                districts={effectiveDistricts}
                 selectedDistrict={view.selectedDistrict}
                 selectedLabel={activePlaceLabel}
                 onRefreshReports={refreshReports}
@@ -608,9 +988,7 @@ export default function FloodSenseApp() {
             </div>
           </div>
         ) : (
-          <div className="p-12 text-center text-[14px] text-[var(--text-muted)]">
-            {t.loadingData}
-          </div>
+          <DashboardSkeleton />
         )}
       </main>
 
