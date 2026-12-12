@@ -9,7 +9,7 @@ frontend/.next
 data/.cache
 data/audio_cache
 data/historical_hydrology.csv.gz
-tests
-experiments
-scripts
-app
+/tests
+/experiments
+/scripts
+/app
