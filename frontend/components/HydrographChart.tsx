@@ -9,18 +9,23 @@ interface HydrographChartProps {
   points: HydrographPoint[];
   riverName: string;
   upstreamName: string;
+  hydrologyMode?: "river_gauge" | "drainage_index";
+  calibrationBadge?: string;
 }
 
 export default function HydrographChart({
   points,
   riverName,
   upstreamName,
+  hydrologyMode = "river_gauge",
+  calibrationBadge,
 }: HydrographChartProps) {
   const { lang, t, fmt } = usePrefs();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   if (!points.length) return null;
 
+  const isDrainage = hydrologyMode === "drainage_index";
   const W = 540;
   const H = 228;
   const padL = 52;
@@ -31,9 +36,12 @@ export default function HydrographChart({
   const plotH = H - padT - padB;
 
   const danger = points[0]?.danger_threshold_m3s || 1000;
+  const toVal = (q: number) => (isDrainage ? (q / Math.max(danger, 0.1)) * 100 : q);
+  const dangerVal = isDrainage ? 100 : danger;
+
   const maxQ = Math.max(
-    danger * 1.15,
-    ...points.map((p) => Math.max(p.discharge_max_m3s, p.discharge_m3s))
+    dangerVal * 1.15,
+    ...points.map((p) => Math.max(toVal(p.discharge_max_m3s), toVal(p.discharge_m3s)))
   );
 
   const xFor = (i: number) =>
@@ -44,32 +52,45 @@ export default function HydrographChart({
   const maxRain = Math.max(30, ...points.map((p) => Math.max(p.rain_mm, p.upstream_rain_mm)));
 
   const dischargePath = points
-    .map((p, i) => `${i === 0 ? "M" : "L"}${xFor(i).toFixed(1)},${yForQ(p.discharge_m3s).toFixed(1)}`)
+    .map((p, i) => `${i === 0 ? "M" : "L"}${xFor(i).toFixed(1)},${yForQ(toVal(p.discharge_m3s)).toFixed(1)}`)
     .join(" ");
 
-  const upperPts = points.map((p, i) => `${xFor(i).toFixed(1)},${yForQ(p.discharge_max_m3s).toFixed(1)}`);
+  const upperPts = points.map((p, i) => `${xFor(i).toFixed(1)},${yForQ(toVal(p.discharge_max_m3s)).toFixed(1)}`);
   const lowerPts = [...points]
     .reverse()
     .map((p, revI) => {
       const i = points.length - 1 - revI;
-      return `${xFor(i).toFixed(1)},${yForQ(Math.min(p.discharge_m3s, p.discharge_mean_m3s)).toFixed(1)}`;
+      return `${xFor(i).toFixed(1)},${yForQ(toVal(Math.min(p.discharge_m3s, p.discharge_mean_m3s))).toFixed(1)}`;
     });
   const ensembleArea = `M${upperPts.join(" L")} L${lowerPts.join(" L")} Z`;
 
-  const dangerY = yForQ(danger);
+  const dangerY = yForQ(dangerVal);
   const firstForecastIdx = points.findIndex((p) => p.is_forecast);
   const active =
     hoverIdx !== null
       ? points[hoverIdx]
       : points[Math.max(0, (firstForecastIdx === -1 ? points.length : firstForecastIdx) - 1)];
 
+  const headerTitle = isDrainage
+    ? lang === "bn"
+      ? `স্থানীয় বৃষ্টি ও নিষ্কাশন সূচক (${riverName})`
+      : `Local Rainfall & Drainage Index (${riverName})`
+    : t.hydrographTitle(riverName);
+
   return (
     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)] p-4 space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h3 className="text-[13px] font-medium text-[var(--text-primary)]">
-            {t.hydrographTitle(riverName)}
-          </h3>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-[13px] font-medium text-[var(--text-primary)]">
+              {headerTitle}
+            </h3>
+            {isDrainage && calibrationBadge && (
+              <span className="text-[10.5px] px-2 py-0.5 rounded bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                {calibrationBadge}
+              </span>
+            )}
+          </div>
           <p className="text-[12px] text-[var(--text-muted)]">
             {t.upstreamCatchment(upstreamName)}
           </p>
@@ -80,9 +101,11 @@ export default function HydrographChart({
               {lang === "bn" ? toBnDigits(active.date.slice(5)) : active.date.slice(5)}
             </span>{" "}
             <span className="text-[var(--text-primary)] font-medium">
-              {fmt(active.discharge_m3s)} m³/s
+              {isDrainage
+                ? `${fmt(Math.round(toVal(active.discharge_m3s)))}% ${lang === "bn" ? "সূচক" : "index"}`
+                : `${fmt(active.discharge_m3s)} m³/s`}
             </span>{" "}
-            <span>· {fmt(active.upstream_rain_mm, 1)} mm</span>
+            <span>· {fmt(active.rain_mm || active.upstream_rain_mm, 1)} mm</span>
           </div>
         )}
       </div>
@@ -111,7 +134,11 @@ export default function HydrographChart({
                 textAnchor="end"
                 className="text-[10px] fill-[var(--text-muted)] num-tabular"
               >
-                {q >= 1000 ? `${fmt(q / 1000, 1)}k` : fmt(Math.round(q))}
+                {isDrainage
+                  ? `${fmt(Math.round(q))}%`
+                  : q >= 1000
+                  ? `${fmt(q / 1000, 1)}k`
+                  : fmt(Math.round(q))}
               </text>
             </g>
           );
@@ -175,14 +202,18 @@ export default function HydrographChart({
           textAnchor="end"
           className="text-[10px] fill-[var(--risk-high)] num-tabular"
         >
-          {t.danger} {danger >= 1000 ? `${fmt(danger / 1000, 1)}k` : fmt(Math.round(danger))} m³/s
+          {isDrainage
+            ? lang === "bn"
+              ? "নিষ্কাশন সীমা ১০০% (p95)"
+              : "Drainage Ref 100% (p95)"
+            : `${t.danger} ${danger >= 1000 ? `${fmt(danger / 1000, 1)}k` : fmt(Math.round(danger))} m³/s`}
         </text>
 
         <path d={dischargePath} fill="none" stroke="var(--accent)" strokeWidth={1.85} />
 
         {points.map((p, i) => {
           const x = xFor(i);
-          const y = yForQ(p.discharge_m3s);
+          const y = yForQ(toVal(p.discharge_m3s));
           const isDanger = p.discharge_m3s >= danger;
           return (
             <g key={p.date}>

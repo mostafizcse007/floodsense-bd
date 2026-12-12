@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { CloudFog, CloudLightning, CloudRain, Droplets, Eye, Home, Snowflake, Sprout, Sun, Waves, Wind } from "lucide-react";
+import { CloudFog, CloudLightning, CloudRain, Droplets, Eye, ExternalLink, Home, Snowflake, Sprout, Sun, Waves, Wind } from "lucide-react";
 import { usePrefs } from "@/components/PreferencesProvider";
 import type { LocationPackage } from "@/lib/types";
 
@@ -9,7 +9,33 @@ interface FarmerConditionsAndActionsProps {
   pkg: LocationPackage;
 }
 
+const SHELTER_KIND_LABELS: Record<string, { en: string; bn: string }> = {
+  cyclone_shelter: { en: "Cyclone shelter", bn: "ঘূর্ণিঝড় আশ্রয়কেন্দ্র" },
+  flood_shelter: { en: "Flood shelter", bn: "বন্যা আশ্রয়কেন্দ্র" },
+  elevated_school: { en: "Elevated school", bn: "উঁচু বিদ্যালয় কেন্দ্র" },
+  hospital: { en: "Medical hub", bn: "মেডিকেল কেন্দ্র" },
+  relief_hub: { en: "Relief hub", bn: "ত্রাণ কেন্দ্র" },
+};
+
 function resolveSeasonalRegime(pkg: LocationPackage, lang: "en" | "bn") {
+  const seasonal = pkg.advisories.seasonal;
+  if (seasonal) {
+    const icon =
+      seasonal.regime === "monsoon" ? (
+        <CloudLightning className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />
+      ) : seasonal.regime === "heatwave" ? (
+        <Sun className="w-4 h-4 text-[var(--risk-medium)] shrink-0" strokeWidth={1.5} />
+      ) : seasonal.regime === "winter" ? (
+        <Snowflake className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />
+      ) : (
+        <CloudFog className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />
+      );
+    return {
+      title: lang === "bn" ? seasonal.title_bn : seasonal.title_en,
+      icon,
+    };
+  }
+
   const dateStr = pkg.daily_forecast?.[0]?.date || pkg.hydrograph?.[0]?.date || "";
   const monthPart = dateStr.split("-")[1];
   const month = monthPart ? Number(monthPart) : new Date().getMonth() + 1;
@@ -50,6 +76,7 @@ export default function FarmerConditionsAndActions({
   const { current, flood, advisories, location, shelters, sources } = pkg;
   const topShelter = shelters[0];
   const seasonal = resolveSeasonalRegime(pkg, lang);
+  const isDrainageIndex = flood.hydrology_mode === "drainage_index";
 
   const ratio = flood.discharge_ratio;
   const riverStageLabel =
@@ -61,16 +88,34 @@ export default function FarmerConditionsAndActions({
       ? "bg-[var(--risk-medium)]"
       : "bg-[var(--risk-low)]";
 
-  const floodShort =
-    flood.level === "High"
-      ? t.cropAdviceHigh
-      : flood.level === "Medium"
-      ? t.cropAdviceMedium
-      : t.cropAdviceLow;
+  const sprayBadgeClass =
+    advisories.spray.status === "Avoid"
+      ? "text-[var(--risk-high)] bg-[var(--risk-high)]/10"
+      : advisories.spray.status === "Caution"
+      ? "text-[var(--risk-medium)] bg-[var(--risk-medium)]/10"
+      : "text-[var(--risk-low)] bg-[var(--risk-low)]/10";
+  const sprayStatusLabel =
+    advisories.spray.status === "Avoid"
+      ? lang === "bn"
+        ? "বন্ধ রাখুন"
+        : "Avoid"
+      : advisories.spray.status === "Caution"
+      ? lang === "bn"
+        ? "সতর্কতা"
+        : "Caution"
+      : lang === "bn"
+      ? "উপযুক্ত"
+      : "Good";
+
+  const shelterKindLabel = topShelter
+    ? lang === "bn"
+      ? SHELTER_KIND_LABELS[topShelter.kind]?.bn || "আশ্রয়কেন্দ্র"
+      : SHELTER_KIND_LABELS[topShelter.kind]?.en || "Safe shelter"
+    : "";
 
   return (
     <div className="space-y-4">
-      {/* 3 Total-Package Farmer Action Cards (Seasonal + Spray/Harvest + Flood/Shelter) */}
+      {/* 3 Total-Package Farmer Action Cards (Seasonal + Spray/Harvest + Nearest Safe Shelter) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-xl surface-card p-4 space-y-2">
           <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
@@ -83,26 +128,62 @@ export default function FarmerConditionsAndActions({
         </div>
 
         <div className="rounded-xl surface-card p-4 space-y-2">
-          <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
-            <Sprout className="w-4 h-4 text-[var(--risk-low)] shrink-0" strokeWidth={1.5} />
-            <span>{t.sprayCardTitle}</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
+              <Sprout className="w-4 h-4 text-[var(--risk-low)] shrink-0" strokeWidth={1.5} />
+              <span>{t.sprayCardTitle}</span>
+            </div>
+            <span className={`text-[11px] font-medium px-2 py-0.5 rounded ${sprayBadgeClass}`}>
+              {sprayStatusLabel}
+            </span>
           </div>
           <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
             {lang === "bn" ? advisories.spray.bn : advisories.spray.en}
           </p>
         </div>
 
-        <div className="rounded-xl surface-card p-4 space-y-2">
-          <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
-            <Home className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.5} />
-            <span>{t.shelterCardTitle}</span>
-          </div>
-          <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{floodShort}</p>
-          {topShelter && (
-            <div className="pt-1 border-t border-[var(--border-hairline)] text-[12px] num-tabular text-[var(--accent)]">
-              {lang === "bn" ? topShelter.name_bn : topShelter.name_en} ·{" "}
-              {fmt(topShelter.distance_km ?? 0, 1)} km
+        <div className="rounded-xl surface-card p-4 flex flex-col justify-between gap-3">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
+                <Home className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.5} />
+                <span>{t.shelterCardTitle}</span>
+              </div>
+              {shelterKindLabel && (
+                <span className="text-[11px] text-[var(--text-muted)] px-2 py-0.5 rounded bg-[var(--bg-raised)]">
+                  {shelterKindLabel}
+                </span>
+              )}
             </div>
+            {topShelter ? (
+              <div className="space-y-1">
+                <div className="text-[13px] font-medium text-[var(--text-primary)] leading-snug">
+                  {lang === "bn" ? topShelter.name_bn : topShelter.name_en}
+                </div>
+                <div className="text-[12px] num-tabular text-[var(--text-secondary)]">
+                  {fmt(topShelter.distance_km ?? 0, 1)} km
+                  {topShelter.capacity_people > 0
+                    ? ` · ${t.cap}: ${fmt(topShelter.capacity_people)}`
+                    : ""}
+                </div>
+              </div>
+            ) : (
+              <p className="text-[12px] text-[var(--text-muted)]">
+                {lang === "bn" ? "নিকটস্থ আশ্রয়কেন্দ্রের তথ্য নেই" : "No local shelter mapped"}
+              </p>
+            )}
+          </div>
+
+          {topShelter && (
+            <a
+              href={`https://www.google.com/maps/dir/?api=1&destination=${topShelter.lat},${topShelter.lon}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--accent)] transition-colors"
+            >
+              <span>{lang === "bn" ? "দিকনির্দেশনা (Maps)" : "Directions"}</span>
+              <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </a>
           )}
         </div>
       </div>
@@ -111,7 +192,13 @@ export default function FarmerConditionsAndActions({
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
         <div className="rounded-xl surface-card p-4 space-y-2.5">
           <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-            <span>{t.riverLevelTile}</span>
+            <span>
+              {isDrainageIndex
+                ? lang === "bn"
+                  ? "স্থানীয় নিষ্কাশন সূচক"
+                  : "Local Drainage Index"
+                : t.riverLevelTile}
+            </span>
             <Waves className="w-4 h-4" strokeWidth={1.5} />
           </div>
           <div className="flex items-baseline justify-between gap-2">
@@ -119,7 +206,7 @@ export default function FarmerConditionsAndActions({
               {riverStageLabel}
             </span>
             <span className="text-[12px] num-tabular text-[var(--text-secondary)]">
-              {fmt(ratio, 2)}×
+              {isDrainageIndex ? `${fmt(Math.round(ratio * 100))}%` : `${fmt(ratio, 2)}×`}
             </span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
@@ -128,6 +215,11 @@ export default function FarmerConditionsAndActions({
               style={{ width: `${Math.min(100, Math.max(8, ratio * 75))}%` }}
             />
           </div>
+          {isDrainageIndex && (
+            <div className="text-[10.5px] text-[var(--text-muted)] truncate">
+              {lang === "bn" ? "GloFAS ৫ কি.মি. · বৃষ্টি-ভিত্তিক" : "GloFAS 5km grid · Rain-weighted"}
+            </div>
+          )}
         </div>
 
         <div className="rounded-xl surface-card p-4 space-y-2">

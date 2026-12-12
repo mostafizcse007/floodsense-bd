@@ -18,7 +18,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "bandarban",
@@ -39,7 +40,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "barguna",
@@ -60,7 +62,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "barisal",
@@ -80,8 +83,9 @@
     "population": 1850000,
     "cropland_ha": 125000,
     "lowland_share": 0.42,
-    "danger_discharge_m3s": 12.4,
-    "is_primary_basin": false
+    "danger_discharge_m3s": 2.6,
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "bhola",
@@ -102,7 +106,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 7.5,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "bogra",
@@ -123,7 +128,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.3,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "brahamanbaria",
@@ -144,7 +150,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 11.6,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "chandpur",
@@ -164,8 +171,9 @@
     "population": 1850000,
     "cropland_ha": 125000,
     "lowland_share": 0.42,
-    "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "danger_discharge_m3s": 173.2,
+    "is_primary_basin": false,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "chittagong",
@@ -186,7 +194,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 792.7,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "chuadanga",
@@ -207,7 +216,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "comilla",
@@ -228,7 +238,8 @@
     "cropland_ha": 235000,
     "lowland_share": 0.45,
     "danger_discharge_m3s": 121.18,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "coxs_bazar",
@@ -249,7 +260,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "dhaka",
@@ -269,8 +281,9 @@
     "population": 1850000,
     "cropland_ha": 125000,
     "lowland_share": 0.42,
-    "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "danger_discharge_m3s": 6.2,
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "dinajpur",
@@ -291,7 +304,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 12.7,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "faridpur",
@@ -312,7 +326,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "feni",
@@ -333,7 +348,8 @@
     "cropland_ha": 85000,
     "lowland_share": 0.54,
     "danger_discharge_m3s": 71.76,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "gaibandha",
@@ -354,7 +370,8 @@
     "cropland_ha": 175000,
     "lowland_share": 0.58,
     "danger_discharge_m3s": 48527.84,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "gazipur",
@@ -375,7 +392,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 11.4,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "gopalganj",
@@ -396,7 +414,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "habiganj",
@@ -417,7 +436,8 @@
     "cropland_ha": 165000,
     "lowland_share": 0.56,
     "danger_discharge_m3s": 2950.21,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "jamalpur",
@@ -438,7 +458,8 @@
     "cropland_ha": 168000,
     "lowland_share": 0.55,
     "danger_discharge_m3s": 51389.17,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "jessore",
@@ -459,7 +480,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 16.7,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "jhalokati",
@@ -480,7 +502,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "jhenaidah",
@@ -501,7 +524,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "joypurhat",
@@ -522,7 +546,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 22.9,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "khagrachhari",
@@ -543,7 +568,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 65.5,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "khulna",
@@ -564,7 +590,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 6.2,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "kishoreganj",
@@ -585,7 +612,8 @@
     "cropland_ha": 195000,
     "lowland_share": 0.65,
     "danger_discharge_m3s": 3621.43,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "kurigram",
@@ -606,7 +634,8 @@
     "cropland_ha": 172000,
     "lowland_share": 0.64,
     "danger_discharge_m3s": 4454.33,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "kushtia",
@@ -626,8 +655,9 @@
     "population": 1850000,
     "cropland_ha": 125000,
     "lowland_share": 0.42,
-    "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "danger_discharge_m3s": 46450.5,
+    "is_primary_basin": false,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "lakshmipur",
@@ -648,7 +678,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "lalmonirhat",
@@ -669,7 +700,8 @@
     "cropland_ha": 118000,
     "lowland_share": 0.52,
     "danger_discharge_m3s": 2778.71,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "madaripur",
@@ -690,7 +722,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 12.4,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "magura",
@@ -711,7 +744,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 184.3,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "manikganj",
@@ -732,7 +766,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "maulvibazar",
@@ -753,7 +788,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 136.7,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "meherpur",
@@ -774,7 +810,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "munshiganj",
@@ -795,7 +832,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "mymensingh",
@@ -816,7 +854,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 6.5,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "naogaon",
@@ -837,7 +876,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 17.6,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "narail",
@@ -858,7 +898,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "narayanganj",
@@ -879,7 +920,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 14.9,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "narsingdi",
@@ -900,7 +942,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 20.2,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "natore",
@@ -921,7 +964,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 20.1,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "nawabganj",
@@ -942,7 +986,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "netrokona",
@@ -963,7 +1008,8 @@
     "cropland_ha": 185000,
     "lowland_share": 0.62,
     "danger_discharge_m3s": 132.62,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "nilphamari",
@@ -984,7 +1030,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "noakhali",
@@ -1004,8 +1051,9 @@
     "population": 1850000,
     "cropland_ha": 125000,
     "lowland_share": 0.42,
-    "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "danger_discharge_m3s": 3.2,
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "pabna",
@@ -1026,7 +1074,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 81.6,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "panchagarh",
@@ -1047,7 +1096,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "patuakhali",
@@ -1068,7 +1118,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 21.3,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "pirojpur",
@@ -1089,7 +1140,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 6.4,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "rajbari",
@@ -1110,7 +1162,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 13.8,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "rajshahi",
@@ -1131,7 +1184,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.4,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "rangamati",
@@ -1152,7 +1206,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 298.8,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "rangpur",
@@ -1173,7 +1228,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 12.6,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "satkhira",
@@ -1194,7 +1250,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 80.3,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "shariatpur",
@@ -1215,7 +1272,8 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 5.0,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "sherpur",
@@ -1236,7 +1294,8 @@
     "cropland_ha": 115000,
     "lowland_share": 0.44,
     "danger_discharge_m3s": 6.43,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "drainage_index"
   },
   {
     "key": "sirajganj",
@@ -1257,7 +1316,8 @@
     "cropland_ha": 192000,
     "lowland_share": 0.68,
     "danger_discharge_m3s": 51998.61,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "sunamganj",
@@ -1278,7 +1338,8 @@
     "cropland_ha": 205000,
     "lowland_share": 0.78,
     "danger_discharge_m3s": 1408.29,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "sylhet",
@@ -1299,7 +1360,8 @@
     "cropland_ha": 155000,
     "lowland_share": 0.48,
     "danger_discharge_m3s": 2635.33,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "tangail",
@@ -1320,7 +1382,8 @@
     "cropland_ha": 210000,
     "lowland_share": 0.5,
     "danger_discharge_m3s": 51998.61,
-    "is_primary_basin": true
+    "is_primary_basin": true,
+    "hydrology_mode": "river_gauge"
   },
   {
     "key": "thakurgaon",
@@ -1341,6 +1404,7 @@
     "cropland_ha": 125000,
     "lowland_share": 0.42,
     "danger_discharge_m3s": 57.5,
-    "is_primary_basin": false
+    "is_primary_basin": false,
+    "hydrology_mode": "river_gauge"
   }
 ]

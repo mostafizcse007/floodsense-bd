@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import requests
 
+from .advisories import compute_unified_advisories
 from .alerts import to_bangla_digits
 from .config import DISTRICTS
 from .features import normalize_soil_moisture
@@ -521,11 +522,14 @@ def fetch_location_full_package(
     sm_raw = hr.get("soil_moisture_0_to_7cm", [0.25])[now_idx]
     soil_sat = float(normalize_soil_moisture(0.25 if sm_raw is None else float(sm_raw)))
 
-    # River discharge + probability
+    # River discharge + probability (respecting GloFAS 5km urban/coastal limits)
     q_vals = [0.0 if v is None else float(v) for v in fl["river_discharge"]]
     q_mean = [0.0 if v is None else float(v) for v in fl.get("river_discharge_mean", q_vals)]
     q_max = [0.0 if v is None else float(v) for v in fl.get("river_discharge_max", q_vals)]
     danger = max(float(nearest["danger_discharge_m3s"]), 1.0)
+    hydrology_mode = nearest.get("hydrology_mode") or (
+        "drainage_index" if danger < 50.0 else "river_gauge"
+    )
     today_idx = min(len(q_vals) - 1, 7)
     q_now = q_vals[today_idx]
     q_yest = q_vals[max(0, today_idx - 1)]
@@ -553,6 +557,16 @@ def fetch_location_full_package(
         )
         flood_prob = pred.probability
         flood_level = pred.level
+    elif hydrology_mode == "drainage_index":
+        # Urban/coastal reach: weight local rainfall + drainage load heavily (GloFAS 5km grid is coarse)
+        rain_load = (rain_24h + 0.6 * forecast_48h) / 90.0
+        effective_ratio = 0.65 * rain_load + 0.35 * min(d_ratio, 1.5)
+        flood_prob = round(1.0 / (1.0 + math.exp(-(4.2 * (effective_ratio - 0.85) + 0.6 * soil_sat - 1.1))), 3)
+        flood_level = (
+            "High"
+            if (rain_24h >= 85.0 or forecast_48h >= 120.0 or flood_prob >= 0.55)
+            else ("Medium" if (rain_24h >= 40.0 or flood_prob >= 0.28) else "Low")
+        )
     else:
         flood_prob = round(1.0 / (1.0 + math.exp(-(4.5 * (d_ratio - 0.88) + 0.012 * forecast_48h - 1.2))), 3)
         flood_level = "High" if d_ratio >= 1.0 or flood_prob >= 0.55 else ("Medium" if flood_prob >= 0.25 else "Low")
@@ -598,7 +612,19 @@ def fetch_location_full_package(
             }
         )
 
-    # 11-day river hydrograph
+    # 11-day river hydrograph / local drainage rainfall bars
+    daily_rain_map = {
+        dt: round(float(dy["precipitation_sum"][i] or 0.0), 1)
+        for i, dt in enumerate(dy.get("time", []))
+        if i < len(dy.get("precipitation_sum", []))
+    }
+    up_daily_rain: dict[str, float] = {}
+    up_times = up_hr.get("time", [])
+    up_prec = up_hr.get("precipitation", [])
+    for ti, ts in enumerate(up_times):
+        day_str = ts[:10]
+        up_daily_rain[day_str] = round(up_daily_rain.get(day_str, 0.0) + float(up_prec[ti] or 0.0), 1)
+
     hydrograph = [
         {
             "date": dt,
@@ -607,18 +633,20 @@ def fetch_location_full_package(
             "discharge_mean_m3s": round(q_mean[idx], 1),
             "discharge_max_m3s": round(q_max[idx], 1),
             "danger_threshold_m3s": round(danger, 1),
-            "rain_mm": 0.0,
-            "upstream_rain_mm": 0.0,
+            "rain_mm": daily_rain_map.get(dt, 0.0),
+            "upstream_rain_mm": up_daily_rain.get(dt, 0.0),
         }
         for idx, dt in enumerate(fl["time"])
     ]
 
-    # Winter / Cold Wave / Fog / Crop Spray / Flood Advisories
+    # Single Unified Farmer Advisory Engine
     cur_temp = round(float(cur.get("temperature_2m", 20.0)), 1)
     cur_dew = round(float(cur.get("dew_point_2m", 15.0)), 1)
     cur_vis_km = round(float(cur.get("visibility", 10000.0)) / 1000.0, 1)
     cur_hum = int(cur.get("relative_humidity_2m", 70))
     cur_wind = round(float(cur.get("wind_speed_10m", 5.0)), 1)
+    cur_wind_gusts = round(float(cur.get("wind_gusts_10m", cur_wind)), 1)
+    cur_precip = round(float(cur.get("precipitation", 0.0)), 1)
     cur_code = int(cur.get("weather_code", 1))
     cur_kind, cur_w_en, cur_w_bn = _weather_label(cur_code)
 
@@ -628,35 +656,39 @@ def fetch_location_full_package(
     uv_today = daily_forecast[0]["uv_max"] if daily_forecast else 4.0
     rain_prob_today = daily_forecast[0]["precip_prob_max"] if daily_forecast else 0
 
-    # Cold wave & fog evaluation
-    if min_tonight <= 10.0:
-        winter_level = "High"
-        winter_en = f"Cold wave alert ({min_tonight}°C tonight). Cover Boro seedbeds with polythene at night and irrigate lightly."
-        winter_bn = f"শৈত্যপ্রবাহ সতর্কতা (রাতে {to_bangla_digits(min_tonight)}°সে.)। বোরো ধানের বীজতলা রাতে পলিথিন দিয়ে ঢেকে রাখুন এবং হালকা সেচ দিন।"
-    elif min_tonight <= 14.0 or cur_vis_km < 2.0 or (cur_temp - cur_dew <= 2.0 and cur_hum >= 82):
-        winter_level = "Medium"
-        winter_en = f"Winter chill & morning fog ({min_tonight}°C low, visibility {cur_vis_km} km). Watch potato & tomato fields for late blight."
-        winter_bn = f"শীত ও ঘন কুয়াশার সম্ভাবনা (সর্বনিম্ন {to_bangla_digits(min_tonight)}°সে., দৃশ্যমানতা {to_bangla_digits(cur_vis_km)} কি.মি.)। আলু ও টমেটো ক্ষেতে নাবি ধসা রোগের দিকে নজর রাখুন।"
-    else:
-        winter_level = "Low"
-        winter_en = f"Mild temperature ({min_tonight}–{max_today}°C). Good conditions for winter vegetables and field work."
-        winter_bn = f"সহনীয় তাপমাত্রা ({to_bangla_digits(min_tonight)}–{to_bangla_digits(max_today)}°সে.)। শীতকালীন সবজি ও মাঠের কাজের জন্য অনুকূল আবহাওয়া।"
-
-    # Spray window evaluation
-    if rain_prob_today >= 45 or cur_wind >= 18.0:
-        spray_status = "Avoid"
-        spray_en = "Avoid spraying fertilizer or pesticides today due to rain or wind."
-        spray_bn = "আজ কীটনাশক বা সার স্প্রে করবেন না (বৃষ্টি বা ঝোড়ো বাতাসের সম্ভাবনা)।"
-    elif rain_prob_today >= 25 or cur_wind >= 12.0:
-        spray_status = "Caution"
-        spray_en = "Spray only during calm morning hours; mild breeze or light cloud expected."
-        spray_bn = "সকালে বাতাস কম থাকলে সতর্কতার সাথে স্প্রে করতে পারেন।"
-    else:
-        spray_status = "Good"
-        spray_en = f"Ideal window for spraying and sun-drying grain (rain chance {rain_prob_today}%, wind {cur_wind} km/h)."
-        spray_bn = f"স্প্রে করা ও ধান শুকানোর জন্য উপযুক্ত সময় (বৃষ্টির সম্ভাবনা {to_bangla_digits(rain_prob_today)}%, বাতাস {to_bangla_digits(cur_wind)} কি.মি./ঘণ্টা)।"
+    active_month = int(daily_forecast[0]["date"].split("-")[1]) if daily_forecast else None
+    advisories = compute_unified_advisories(
+        temp_c=cur_temp,
+        temp_min_c=min_tonight,
+        temp_max_c=max_today,
+        dew_point_c=cur_dew,
+        humidity=cur_hum,
+        visibility_km=cur_vis_km,
+        precipitation_mm=cur_precip,
+        wind_kmh=cur_wind,
+        wind_gusts_kmh=cur_wind_gusts,
+        rain_prob_today=rain_prob_today,
+        weather_kind=cur_kind,
+        rain_24h=round(rain_24h, 1),
+        forecast_rain_48h=forecast_48h,
+        flood_level=flood_level,
+        flood_probability=flood_prob,
+        month=active_month,
+        is_replay=False,
+    )
 
     shelters = _nearest_shelters_coords(lat, lon, limit=3)
+
+    cal_badge_en = (
+        "Local Rainfall & Drainage Index (GloFAS 5km grid resolution limit)"
+        if hydrology_mode == "drainage_index"
+        else "GloFAS p95 historical river gauge calibration"
+    )
+    cal_badge_bn = (
+        "স্থানীয় বৃষ্টি ও নিষ্কাশন সূচক (GloFAS ৫ কি.মি. গ্রিড সীমা)"
+        if hydrology_mode == "drainage_index"
+        else "GloFAS ঐতিহাসিক ৯৫তম পারসেন্টাইল নদী গেজ মানদণ্ড"
+    )
 
     payload = {
         "location": {
@@ -681,8 +713,8 @@ def fetch_location_full_package(
             "dew_point_c": cur_dew,
             "visibility_km": cur_vis_km,
             "wind_kmh": cur_wind,
-            "wind_gusts_kmh": round(float(cur.get("wind_gusts_10m", cur_wind)), 1),
-            "precipitation_mm": round(float(cur.get("precipitation", 0.0)), 1),
+            "wind_gusts_kmh": cur_wind_gusts,
+            "precipitation_mm": cur_precip,
             "weather_kind": cur_kind,
             "weather_en": cur_w_en,
             "weather_bn": cur_w_bn,
@@ -701,11 +733,11 @@ def fetch_location_full_package(
             "rain_24h": round(rain_24h, 1),
             "upstream_rain_24h": round(up_24h, 1),
             "forecast_rain_48h": forecast_48h,
+            "hydrology_mode": hydrology_mode,
+            "calibration_badge_en": cal_badge_en,
+            "calibration_badge_bn": cal_badge_bn,
         },
-        "advisories": {
-            "winter": {"level": winter_level, "en": winter_en, "bn": winter_bn},
-            "spray": {"status": spray_status, "en": spray_en, "bn": spray_bn},
-        },
+        "advisories": advisories,
         "hourly_strip": hourly_strip,
         "daily_forecast": daily_forecast,
         "hydrograph": hydrograph,

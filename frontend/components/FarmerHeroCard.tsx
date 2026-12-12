@@ -43,14 +43,19 @@ export default function FarmerHeroCard({
   const { lang, t, fmt } = usePrefs();
   const [stripMode, setStripMode] = useState<"hourly" | "daily">("hourly");
 
-  const { location, current, flood, hourly_strip, daily_forecast } = pkg;
+  const { location, current, flood, advisories, hourly_strip, daily_forecast } = pkg;
 
-  const verdict =
+  const fallbackVerdict =
     flood.level === "High"
       ? t.verdictHigh
       : flood.level === "Medium"
       ? t.verdictMedium
       : t.verdictLow;
+  const verdict = advisories.farming_status
+    ? lang === "bn"
+      ? advisories.farming_status.bn
+      : advisories.farming_status.en
+    : fallbackVerdict;
 
   const levelDot =
     flood.level === "High"

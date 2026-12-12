@@ -76,17 +76,40 @@ function replayCardToPackage(card: DistrictCard): LocationPackage {
       rain_24h: card.telemetry.rain_24h,
       upstream_rain_24h: card.telemetry.upstream_rain_24h,
       forecast_rain_48h: card.telemetry.forecast_rain_48h,
+      hydrology_mode: card.telemetry.danger_m3s < 50 ? "drainage_index" : "river_gauge",
     },
     advisories: {
+      farming_status: {
+        level: card.level,
+        en:
+          card.level === "High"
+            ? `High flood alert (${Math.round(card.probability * 100)}%) — harvest ripe paddy immediately and move livestock to elevated ground.`
+            : "Monsoon storm replay — avoid spraying and monitor river embankment.",
+        bn:
+          card.level === "High"
+            ? "উচ্চ বন্যার ঝুঁকি — পাকা ধান দ্রুত কেটে নিরাপদ উঁচু স্থানে ও গবাদিপশু সরিয়ে নিন।"
+            : "মৌসুমি বর্ষণ রিপ্লে — স্প্রে বন্ধ রাখুন এবং নদীর পাড় নজরে রাখুন।",
+      },
+      seasonal: {
+        regime: "monsoon",
+        level: "High",
+        title_en: "Monsoon, flash flood & lightning",
+        title_bn: "বর্ষা, আকস্মিক বন্যা ও বজ্রপাত",
+        en: "Extreme monsoon cloudburst and lightning across the basin (June 2022 historical replay). Keep field drainage clear and avoid open water.",
+        bn: "অববাহিকায় অতিভারী মৌসুমি বর্ষণ ও বজ্রপাত (জুন ২০২২ ঐতিহাসিক রিপ্লে)। খেতের পানি নিষ্কাশন খোলা রাখুন এবং খোলা জলাশয় এড়িয়ে চলুন।",
+      },
       winter: {
         level: "High",
+        regime: "monsoon",
+        title_en: "Monsoon, flash flood & lightning",
+        title_bn: "বর্ষা, আকস্মিক বন্যা ও বজ্রপাত",
         en: "Extreme monsoon cloudburst and lightning across the basin (June 2022 historical replay). Keep field drainage clear and avoid open water.",
         bn: "অববাহিকায় অতিভারী মৌসুমি বর্ষণ ও বজ্রপাত (জুন ২০২২ ঐতিহাসিক রিপ্লে)। খেতের পানি নিষ্কাশন খোলা রাখুন এবং খোলা জলাশয় এড়িয়ে চলুন।",
       },
       spray: {
         status: "Avoid",
-        en: "Avoid spraying fertilizer or pesticides during heavy monsoon rain.",
-        bn: "ভারী বৃষ্টির মধ্যে সার বা কীটনাশক স্প্রে করবেন না।",
+        en: "Avoid spraying today (active monsoon rain 90% probability, wind gusts 38.0 km/h >= 25 km/h limit).",
+        bn: "আজ স্প্রে করবেন না (মৌসুমি বৃষ্টি ও দমকা হাওয়া ৩৮.০ কি.মি./ঘণ্টা >= ২৫ কি.মি./ঘণ্টা সীমা)।",
       },
     },
     hourly_strip: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22].map((hr) => ({
@@ -568,6 +591,12 @@ export default function FloodSenseApp() {
                 points={activePkg.hydrograph}
                 riverName={activePkg.location.river_name}
                 upstreamName={activePkg.location.upstream_name}
+                hydrologyMode={activePkg.flood.hydrology_mode}
+                calibrationBadge={
+                  lang === "bn"
+                    ? activePkg.flood.calibration_badge_bn
+                    : activePkg.flood.calibration_badge_en
+                }
               />
               <CrowdsourcedFeed
                 reports={reports}

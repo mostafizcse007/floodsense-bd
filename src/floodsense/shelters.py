@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
+from pathlib import Path
 
 from .config import DISTRICTS
+
+SHELTERS_PATH = Path(__file__).resolve().parents[2] / "data" / "shelters.json"
 
 
 @dataclass(frozen=True)
@@ -14,7 +18,7 @@ class Shelter:
     district: str
     name_en: str
     name_bn: str
-    kind: str  # "flood_shelter" | "elevated_school" | "hospital" | "relief_hub"
+    kind: str  # "flood_shelter" | "cyclone_shelter" | "elevated_school" | "hospital" | "relief_hub"
     lat: float
     lon: float
     elevation_m: float
@@ -23,52 +27,28 @@ class Shelter:
     has_boat_dock: bool
 
 
-SHELTERS: list[Shelter] = [
-    # Sunamganj
-    Shelter("sh-sun-1", "sunamganj", "Sunamganj Govt. Jubilee High School Shelter", "সুনামগঞ্জ সরকারি জুবিলী উচ্চ বিদ্যালয় আশ্রয়কেন্দ্র", "elevated_school", 25.069, 91.398, 12.5, 1200, False, True),
-    Shelter("sh-sun-2", "sunamganj", "Tahirpur Haor Flood Shelter & Boat Hub", "তাহিরপুর হাওর আশ্রয়কেন্দ্র ও নৌকা ঘাট", "flood_shelter", 25.095, 91.175, 11.2, 850, True, True),
-    Shelter("sh-sun-3", "sunamganj", "Sunamganj Sadar 250-Bed District Hospital", "সুনামগঞ্জ সদর ২৫০ শয্যা হাসপাতাল", "hospital", 25.062, 91.409, 13.0, 600, True, False),
-    # Sylhet
-    Shelter("sh-syl-1", "sylhet", "MC College High-Ground Relief Center", "এমসি কলেজ উঁচু ত্রাণ কেন্দ্র", "elevated_school", 24.911, 91.898, 31.0, 2200, True, False),
-    Shelter("sh-syl-2", "sylhet", "Companiganj Flood Shelter & Rescue Base", "কোম্পানীগঞ্জ বন্যা আশ্রয়কেন্দ্র ও উদ্ধার ঘাঁটি", "flood_shelter", 25.077, 91.756, 22.0, 1400, True, True),
-    Shelter("sh-syl-3", "sylhet", "Sylhet MAG Osmani Medical Relief Hub", "সিলেট ওসমানী মেডিকেল ত্রাণ কেন্দ্র", "hospital", 24.901, 91.853, 29.5, 1100, True, False),
-    # Habiganj
-    Shelter("sh-hab-1", "habiganj", "Ajmiriganj Haor Ashrayan Shelter", "আজমিরীগঞ্জ হাওর আশ্রয়ণ কেন্দ্র", "flood_shelter", 24.552, 91.246, 15.0, 950, False, True),
-    Shelter("sh-hab-2", "habiganj", "Habiganj Sadar Modern Hospital Hub", "হবিগঞ্জ সদর আধুনিক হাসপাতাল কেন্দ্র", "hospital", 24.377, 91.415, 18.0, 750, True, False),
-    # Kishoreganj
-    Shelter("sh-kis-1", "kishoreganj", "Itna Haor Elevated Flood Center", "ইটনা হাওর উঁচু বন্যা আশ্রয়কেন্দ্র", "flood_shelter", 24.535, 91.093, 13.5, 1100, False, True),
-    Shelter("sh-kis-2", "kishoreganj", "Mithamain Submersible-Road Rescue Hub", "মিঠামইন উদ্ধার ও ত্রাণ ঘাঁটি", "relief_hub", 24.426, 91.152, 13.8, 900, True, True),
-    # Netrokona
-    Shelter("sh-net-1", "netrokona", "Khaliajuri Haor Cyclone/Flood Shelter", "খালিয়াজুরী হাওর আশ্রয়কেন্দ্র", "flood_shelter", 24.702, 91.115, 14.0, 1000, True, True),
-    Shelter("sh-net-2", "netrokona", "Netrokona Govt. College Relief Camp", "নেত্রকোণা সরকারি কলেজ ত্রাণ ক্যাম্প", "elevated_school", 24.883, 90.731, 16.5, 1500, False, False),
-    # Sherpur
-    Shelter("sh-she-1", "sherpur", "Jhenaigati Foothill Safe Shelter", "ঝিনাইগাতী পাহাড়ি পাদদেশ আশ্রয়কেন্দ্র", "flood_shelter", 25.184, 90.068, 24.0, 800, True, False),
-    Shelter("sh-she-2", "sherpur", "Nalitabari High School Relief Hub", "নালিতাবাড়ী উচ্চ বিদ্যালয় ত্রাণ কেন্দ্র", "elevated_school", 25.088, 90.194, 22.5, 1050, False, True),
-    # Kurigram
-    Shelter("sh-kur-1", "kurigram", "Chilmari River-Port Boat & Relief Hub", "চিলমারী নদীবন্দর নৌকা ও ত্রাণ ঘাঁটি", "relief_hub", 25.552, 89.671, 29.0, 1300, True, True),
-    Shelter("sh-kur-2", "kurigram", "Kurigram Govt. High School Flood Camp", "কুড়িগ্রাম সরকারি উচ্চ বিদ্যালয় আশ্রয়কেন্দ্র", "elevated_school", 25.806, 89.644, 31.5, 1600, True, False),
-    # Lalmonirhat
-    Shelter("sh-lal-1", "lalmonirhat", "Hatibandha Teesta Barrage Safe Center", "হাতীবান্ধা তিস্তা ব্যারাজ নিরাপদ কেন্দ্র", "flood_shelter", 26.135, 89.146, 37.0, 1150, True, True),
-    Shelter("sh-lal-2", "lalmonirhat", "Lalmonirhat Sadar Hospital Hub", "লালমনিরহাট সদর হাসপাতাল ত্রাণ কেন্দ্র", "hospital", 25.917, 89.448, 36.0, 700, True, False),
-    # Gaibandha
-    Shelter("sh-gai-1", "gaibandha", "Fulchhari Char Flood Shelter", "ফুলছড়ি চর বন্যা আশ্রয়কেন্দ্র", "flood_shelter", 25.197, 89.619, 25.5, 1100, False, True),
-    Shelter("sh-gai-2", "gaibandha", "Gaibandha Islamia High School Shelter", "গাইবান্ধা ইসলামিয়া উচ্চ বিদ্যালয় কেন্দ্র", "elevated_school", 25.329, 89.541, 27.5, 1400, True, False),
-    # Jamalpur
-    Shelter("sh-jam-1", "jamalpur", "Dewanganj Bahadurabad Relief Hub", "দেওয়ানগঞ্জ বাহাদুরাবাদ ত্রাণ কেন্দ্র", "relief_hub", 25.146, 89.754, 23.0, 1250, True, True),
-    Shelter("sh-jam-2", "jamalpur", "Islampur Flood Shelter & Medical Camp", "ইসলামপুর আশ্রয়কেন্দ্র ও মেডিকেল ক্যাম্প", "flood_shelter", 25.083, 89.793, 22.0, 950, True, True),
-    # Sirajganj
-    Shelter("sh-sir-1", "sirajganj", "Sirajganj Hard Point Rescue Center", "সিরাজগঞ্জ হার্ড পয়েন্ট উদ্ধার কেন্দ্র", "relief_hub", 24.462, 89.718, 17.5, 1800, True, True),
-    Shelter("sh-sir-2", "sirajganj", "Kazipur Char Elevated Shelter", "কাজীপুর চর উঁচু আশ্রয়কেন্দ্র", "flood_shelter", 24.642, 89.649, 18.0, 1200, False, True),
-    # Tangail
-    Shelter("sh-tan-1", "tangail", "Bhuapur Jamuna Embankment Shelter", "ভূঞাপুর যমুনা বাঁধ আশ্রয়কেন্দ্র", "flood_shelter", 24.458, 89.866, 17.0, 1100, True, True),
-    Shelter("sh-tan-2", "tangail", "Tangail Kumudini Medical & Relief Hub", "টাঙ্গাইল কুমুদিনী মেডিকেল ও ত্রাণ কেন্দ্র", "hospital", 24.252, 89.918, 16.5, 1500, True, False),
-    # Feni
-    Shelter("sh-fen-1", "feni", "Fulgazi Muhuri High-Ground Shelter", "ফুলগাজী মুহুরী উঁচু আশ্রয়কেন্দ্র", "flood_shelter", 23.144, 91.435, 14.0, 1300, True, True),
-    Shelter("sh-fen-2", "feni", "Feni Govt. College Emergency Camp", "ফেনী সরকারি কলেজ জরুরি ক্যাম্প", "elevated_school", 23.016, 91.397, 15.0, 2100, True, False),
-    # Comilla
-    Shelter("sh-com-1", "comilla", "Burichang Gumti Safe Relief Shelter", "বুড়িচং গোমতী নিরাপদ আশ্রয়কেন্দ্র", "flood_shelter", 23.549, 91.125, 14.5, 1400, True, True),
-    Shelter("sh-com-2", "comilla", "Cumilla Victoria College Relief Hub", "কুমিল্লা ভিক্টোরিয়া কলেজ ত্রাণ কেন্দ্র", "elevated_school", 23.462, 91.182, 15.5, 2500, True, False),
-]
+def _load_shelters() -> list[Shelter]:
+    if SHELTERS_PATH.exists():
+        rows = json.loads(SHELTERS_PATH.read_text(encoding="utf-8"))
+        return [Shelter(**row) for row in rows]
+    return [
+        Shelter(
+            "sh-sun-1",
+            "sunamganj",
+            "Sunamganj Govt. Jubilee High School Shelter",
+            "সুনামগঞ্জ সরকারি জুবিলী উচ্চ বিদ্যালয় আশ্রয়কেন্দ্র",
+            "elevated_school",
+            25.069,
+            91.398,
+            12.5,
+            1500,
+            False,
+            True,
+        )
+    ]
+
+
+SHELTERS: list[Shelter] = _load_shelters()
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:

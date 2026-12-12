@@ -323,10 +323,36 @@ export interface LocationPackage {
     rain_24h: number;
     upstream_rain_24h: number;
     forecast_rain_48h: number;
+    hydrology_mode?: "river_gauge" | "drainage_index";
+    calibration_badge_en?: string;
+    calibration_badge_bn?: string;
   };
   advisories: {
-    winter: { level: RiskLevel; en: string; bn: string };
-    spray: { status: string; en: string; bn: string };
+    farming_status?: { level: RiskLevel; en: string; bn: string };
+    winter: {
+      level: RiskLevel;
+      regime?: "monsoon" | "winter" | "heatwave" | "cool_mild";
+      title_en?: string;
+      title_bn?: string;
+      en: string;
+      bn: string;
+    };
+    seasonal?: {
+      regime: "monsoon" | "winter" | "heatwave" | "cool_mild";
+      level: RiskLevel;
+      title_en: string;
+      title_bn: string;
+      en: string;
+      bn: string;
+    };
+    spray: {
+      status: string;
+      reason_en?: string;
+      reason_bn?: string;
+      en: string;
+      bn: string;
+    };
+    action_items?: { kind: string; en: string; bn: string }[];
   };
   hourly_strip: HourlyPoint[];
   daily_forecast: DailyWeatherPoint[];
