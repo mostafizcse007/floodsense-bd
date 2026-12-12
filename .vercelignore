@@ -1,0 +1,15 @@
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+frontend/node_modules
+frontend/.next
+data/.cache
+data/audio_cache
+data/historical_hydrology.csv.gz
+tests
+experiments
+scripts
+app

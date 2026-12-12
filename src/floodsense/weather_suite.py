@@ -1,0 +1,585 @@
+"""Nationwide 64-district + any-location Weather, Winter/Fog, Crop-Spray, Air Quality, and Flood engine."""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import requests
+
+from .alerts import to_bangla_digits
+from .config import DISTRICTS
+from .features import normalize_soil_moisture
+from .model import TrainedModel
+from .predictor import predict
+from .shelters import SHELTERS, _haversine_km
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+ALL_64_PATH = ROOT_DIR / "data" / "all_64_districts.json"
+
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
+AQI_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+
+_CACHE: dict[str, tuple[float, object]] = {}
+TTL_SECONDS = 900
+
+
+@lru_cache(maxsize=1)
+def load_all_64_districts() -> list[dict]:
+    if ALL_64_PATH.exists():
+        return json.loads(ALL_64_PATH.read_text(encoding="utf-8"))
+    return [
+        {
+            "key": d.key,
+            "name_en": d.name_en,
+            "name_bn": d.name_bn,
+            "shape_name": d.shape_name,
+            "basin": d.basin,
+            "river_name": d.river_name,
+            "lat": d.lat,
+            "lon": d.lon,
+            "gauge_lat": d.gauge_lat,
+            "gauge_lon": d.gauge_lon,
+            "upstream_name": d.upstream_name,
+            "upstream_lat": d.upstream_lat,
+            "upstream_lon": d.upstream_lon,
+            "elevation_m": d.elevation_m,
+            "population": d.population,
+            "cropland_ha": d.cropland_ha,
+            "lowland_share": d.lowland_share,
+            "danger_discharge_m3s": d.danger_discharge_m3s,
+            "is_primary_basin": True,
+        }
+        for d in DISTRICTS.values()
+    ]
+
+
+def find_nearest_district(lat: float, lon: float, prefer_name: str | None = None) -> dict:
+    all_d = load_all_64_districts()
+    if prefer_name:
+        low = prefer_name.strip().lower()
+        for d in all_d:
+            if d["name_en"].lower() == low or d["name_bn"] == prefer_name:
+                return d
+    return min(all_d, key=lambda d: _haversine_km(lat, lon, d["lat"], d["lon"]))
+
+
+def search_bangladesh_places(query: str, limit: int = 10) -> list[dict]:
+    q = query.strip().lower()
+    all_d = load_all_64_districts()
+    if not q:
+        return [
+            {
+                "id": f"dist-{d['key']}",
+                "name": d["name_en"],
+                "name_bn": d["name_bn"],
+                "subtitle": f"{d['basin']} · District",
+                "lat": d["lat"],
+                "lon": d["lon"],
+                "district_key": d["key"],
+                "source": "district",
+            }
+            for d in all_d[:limit]
+        ]
+
+    matches = []
+    for d in all_d:
+        if q in d["name_en"].lower() or q in d["name_bn"] or q in d["key"]:
+            matches.append(
+                {
+                    "id": f"dist-{d['key']}",
+                    "name": d["name_en"],
+                    "name_bn": d["name_bn"],
+                    "subtitle": f"{d['basin']} · District",
+                    "lat": d["lat"],
+                    "lon": d["lon"],
+                    "district_key": d["key"],
+                    "source": "district",
+                }
+            )
+
+    # Also query Open-Meteo Geocoding for any upazila, town, or village in Bangladesh
+    try:
+        resp = requests.get(
+            GEOCODE_URL,
+            params={"name": query.strip(), "count": 8, "countryCode": "BD", "language": "en"},
+            timeout=6,
+        )
+        if resp.ok:
+            for item in resp.json().get("results", []):
+                nearest = find_nearest_district(item["latitude"], item["longitude"])
+                admin = ", ".join(p for p in [item.get("admin2"), item.get("admin1")] if p)
+                matches.append(
+                    {
+                        "id": f"geo-{item['id']}",
+                        "name": item["name"],
+                        "name_bn": item["name"],
+                        "subtitle": admin or f"Near {nearest['name_en']}",
+                        "lat": round(float(item["latitude"]), 4),
+                        "lon": round(float(item["longitude"]), 4),
+                        "district_key": nearest["key"],
+                        "source": "geocoder",
+                    }
+                )
+    except Exception:
+        pass
+
+    # Deduplicate by close coordinates / name
+    seen = set()
+    unique = []
+    for m in matches:
+        sig = (m["name"].lower(), round(m["lat"], 2), round(m["lon"], 2))
+        if sig in seen:
+            continue
+        seen.add(sig)
+        unique.append(m)
+    return unique[:limit]
+
+
+def _weather_label(code: int) -> tuple[str, str, str]:
+    """Map WMO weather code -> (kind, English, Bangla)."""
+    if code in (0, 1):
+        return ("clear", "Clear sky", "পরিষ্কার আকাশ")
+    if code in (2, 3):
+        return ("cloudy", "Partly cloudy", "আংশিক মেঘলা")
+    if code in (45, 48):
+        return ("fog", "Dense fog", "ঘন কুয়াশা")
+    if code in (51, 53, 55, 61, 63, 65, 80, 81, 82):
+        return ("rain", "Rain / showers", "বৃষ্টিপাত")
+    if code in (95, 96, 99):
+        return ("storm", "Thunderstorm", "বজ্রবৃষ্টি")
+    return ("cloudy", "Overcast", "মেঘলা আবহাওয়া")
+
+
+def _nearest_shelters_coords(lat: float, lon: float, limit: int = 3) -> list[dict]:
+    ranked = sorted(SHELTERS, key=lambda s: _haversine_km(lat, lon, s.lat, s.lon))
+    out = []
+    for s in ranked[:limit]:
+        out.append(
+            {
+                "id": s.id,
+                "district": s.district,
+                "name_en": s.name_en,
+                "name_bn": s.name_bn,
+                "kind": s.kind,
+                "lat": s.lat,
+                "lon": s.lon,
+                "elevation_m": s.elevation_m,
+                "capacity_people": s.capacity_people,
+                "has_medical": s.has_medical,
+                "has_boat_dock": s.has_boat_dock,
+                "distance_km": round(_haversine_km(lat, lon, s.lat, s.lon), 1),
+            }
+        )
+    return out
+
+
+def fetch_all_64_map_snapshot(force_refresh: bool = False) -> dict[str, dict]:
+    """Batch-fetch live weather + GloFAS river ratio across ALL 64 districts in 3 fast calls."""
+    cache_key = "all_64_snapshot"
+    if not force_refresh and cache_key in _CACHE:
+        ts, val = _CACHE[cache_key]
+        if time.time() - ts < TTL_SECONDS:
+            return val  # type: ignore[return-value]
+
+    all_d = load_all_64_districts()
+    w_results: list[dict] = []
+    # Split 64 coords into 2 clean batches of 32 for weather
+    for start in (0, 32):
+        chunk = all_d[start : start + 32]
+        r = requests.get(
+            FORECAST_URL,
+            params={
+                "latitude": ",".join(f"{d['lat']:.4f}" for d in chunk),
+                "longitude": ",".join(f"{d['lon']:.4f}" for d in chunk),
+                "current": "temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m",
+                "daily": "temperature_2m_min,temperature_2m_max,precipitation_sum",
+                "past_days": 2,
+                "forecast_days": 3,
+                "timezone": "Asia/Dhaka",
+            },
+            timeout=20,
+        )
+        r.raise_for_status()
+        data = r.json()
+        w_results.extend(data if isinstance(data, list) else [data])
+
+    f_results: list[dict] = []
+    for start in (0, 32):
+        chunk = all_d[start : start + 32]
+        r = requests.get(
+            FLOOD_URL,
+            params={
+                "latitude": ",".join(f"{d['gauge_lat']:.4f}" for d in chunk),
+                "longitude": ",".join(f"{d['gauge_lon']:.4f}" for d in chunk),
+                "daily": "river_discharge",
+                "past_days": 2,
+                "forecast_days": 3,
+            },
+            timeout=20,
+        )
+        r.raise_for_status()
+        data = r.json()
+        f_results.extend(data if isinstance(data, list) else [data])
+
+    snapshot: dict[str, dict] = {}
+    for i, d in enumerate(all_d):
+        cur = w_results[i].get("current", {})
+        daily = w_results[i].get("daily", {})
+        fl = f_results[i].get("daily", {})
+        q_vals = [0.0 if v is None else float(v) for v in fl.get("river_discharge", [0.0])]
+        q_now = q_vals[min(2, len(q_vals) - 1)]
+        q_max_48 = max(q_vals[min(2, len(q_vals) - 1) :])
+        danger = max(float(d["danger_discharge_m3s"]), 1.0)
+        ratio = max(q_now, q_max_48 * 0.92) / danger
+
+        precip_next48 = sum(
+            0.0 if v is None else float(v) for v in daily.get("precipitation_sum", [0.0])[2:4]
+        )
+        # Lightweight screening risk across all 64 districts
+        raw_prob = 1.0 / (1.0 + math.exp(-(4.5 * (ratio - 0.88) + 0.012 * precip_next48 - 1.2)))
+        level = "High" if ratio >= 1.0 or raw_prob >= 0.55 else ("Medium" if raw_prob >= 0.25 else "Low")
+
+        tmin = daily.get("temperature_2m_min", [None])[min(2, len(daily.get("temperature_2m_min", [])) - 1)]
+        tmax = daily.get("temperature_2m_max", [None])[min(2, len(daily.get("temperature_2m_max", [])) - 1)]
+        w_code = int(cur.get("weather_code", 1))
+        w_kind, w_en, w_bn = _weather_label(w_code)
+
+        snapshot[d["key"]] = {
+            "district": d["key"],
+            "name_en": d["name_en"],
+            "name_bn": d["name_bn"],
+            "shape_name": d["shape_name"],
+            "basin": d["basin"],
+            "river_name": d["river_name"],
+            "lat": d["lat"],
+            "lon": d["lon"],
+            "is_primary_basin": d["is_primary_basin"],
+            "probability": round(raw_prob, 3),
+            "level": level,
+            "discharge_m3s": round(q_now, 1),
+            "discharge_ratio": round(ratio, 2),
+            "temp_c": round(float(cur.get("temperature_2m", 20.0)), 1),
+            "temp_min_c": round(float(tmin), 1) if tmin is not None else None,
+            "temp_max_c": round(float(tmax), 1) if tmax is not None else None,
+            "humidity": int(cur.get("relative_humidity_2m", 70)),
+            "wind_kmh": round(float(cur.get("wind_speed_10m", 5.0)), 1),
+            "precip_48h_mm": round(precip_next48, 1),
+            "weather_kind": w_kind,
+            "weather_en": w_en,
+            "weather_bn": w_bn,
+        }
+
+    _CACHE[cache_key] = (time.time(), snapshot)
+    return snapshot
+
+
+def fetch_location_full_package(
+    lat: float,
+    lon: float,
+    name_en: str | None = None,
+    name_bn: str | None = None,
+    model: TrainedModel | None = None,
+) -> dict:
+    """Fetch complete Flood + Rain + Winter/Fog + Crop Spray + AQI package for ANY coordinate in Bangladesh."""
+    nearest = find_nearest_district(lat, lon, prefer_name=name_en or name_bn)
+    loc_en = name_en or nearest["name_en"]
+    loc_bn = name_bn or (nearest["name_bn"] if loc_en == nearest["name_en"] else loc_en)
+
+    cache_key = f"loc:{lat:.3f},{lon:.3f}:{loc_en}"
+    if cache_key in _CACHE:
+        ts, cached = _CACHE[cache_key]
+        if time.time() - ts < TTL_SECONDS:
+            return cached  # type: ignore[return-value]
+
+    up_lat = float(nearest.get("upstream_lat", lat + 0.35))
+    up_lon = float(nearest.get("upstream_lon", lon + 0.12))
+
+    # 1. Batch weather for target point + upstream point
+    w_resp = requests.get(
+        FORECAST_URL,
+        params={
+            "latitude": f"{lat:.4f},{up_lat:.4f}",
+            "longitude": f"{lon:.4f},{up_lon:.4f}",
+            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,dew_point_2m,visibility",
+            "hourly": "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,visibility,dew_point_2m,soil_moisture_0_to_7cm,relative_humidity_2m",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,et0_fao_evapotranspiration_sum,uv_index_max,sunrise,sunset",
+            "past_days": 7,
+            "forecast_days": 7,
+            "timezone": "Asia/Dhaka",
+        },
+        timeout=15,
+    )
+    w_resp.raise_for_status()
+    w_pair = w_resp.json()
+    loc_w, up_w = w_pair[0], w_pair[1]
+
+    # 2. GloFAS Flood discharge (use snapped gauge if close to primary district, else exact coord)
+    g_lat = nearest["gauge_lat"] if _haversine_km(lat, lon, nearest["lat"], nearest["lon"]) < 25 else lat
+    g_lon = nearest["gauge_lon"] if _haversine_km(lat, lon, nearest["lat"], nearest["lon"]) < 25 else lon
+    f_resp = requests.get(
+        FLOOD_URL,
+        params={
+            "latitude": f"{g_lat:.4f}",
+            "longitude": f"{g_lon:.4f}",
+            "daily": "river_discharge,river_discharge_mean,river_discharge_max",
+            "past_days": 7,
+            "forecast_days": 4,
+        },
+        timeout=15,
+    )
+    f_resp.raise_for_status()
+    fl = f_resp.json()["daily"]
+
+    # 3. Air quality (CAMS)
+    aqi_val, pm25_val = None, None
+    try:
+        aq_resp = requests.get(
+            AQI_URL,
+            params={"latitude": f"{lat:.4f}", "longitude": f"{lon:.4f}", "current": "us_aqi,pm2_5"},
+            timeout=8,
+        )
+        if aq_resp.ok:
+            aq_cur = aq_resp.json().get("current", {})
+            aqi_val = aq_cur.get("us_aqi")
+            pm25_val = aq_cur.get("pm2_5")
+    except Exception:
+        pass
+
+    cur = loc_w["current"]
+    hr = loc_w["hourly"]
+    up_hr = up_w["hourly"]
+    dy = loc_w["daily"]
+
+    cur_time = cur["time"][:13] + ":00"
+    times = hr["time"]
+    now_idx = max(0, min(len(times) - 49, sum(t <= cur_time for t in times) - 1))
+
+    def slice_sum(arr: list, start: int, end: int) -> float:
+        return float(sum(0.0 if v is None else float(v) for v in arr[max(0, start) : max(0, end)]))
+
+    rain_24h = slice_sum(hr["precipitation"], now_idx - 23, now_idx + 1)
+    rain_72h = slice_sum(hr["precipitation"], now_idx - 71, now_idx + 1)
+    rain_7d = slice_sum(hr["precipitation"], 0, now_idx + 1)
+    up_24h = slice_sum(up_hr["precipitation"], now_idx - 23, now_idx + 1)
+    up_72h = slice_sum(up_hr["precipitation"], now_idx - 71, now_idx + 1)
+    f48_loc = slice_sum(hr["precipitation"], now_idx + 1, now_idx + 49)
+    f48_up = slice_sum(up_hr["precipitation"], now_idx + 1, now_idx + 49)
+    forecast_48h = round(f48_loc + 0.5 * f48_up, 1)
+
+    sm_raw = hr.get("soil_moisture_0_to_7cm", [0.25])[now_idx]
+    soil_sat = float(normalize_soil_moisture(0.25 if sm_raw is None else float(sm_raw)))
+
+    # River discharge + probability
+    q_vals = [0.0 if v is None else float(v) for v in fl["river_discharge"]]
+    q_mean = [0.0 if v is None else float(v) for v in fl.get("river_discharge_mean", q_vals)]
+    q_max = [0.0 if v is None else float(v) for v in fl.get("river_discharge_max", q_vals)]
+    danger = max(float(nearest["danger_discharge_m3s"]), 1.0)
+    today_idx = min(len(q_vals) - 1, 7)
+    q_now = q_vals[today_idx]
+    q_yest = q_vals[max(0, today_idx - 1)]
+    q_3d = q_vals[max(0, today_idx - 3)]
+    d_ratio = q_now / danger
+    d_trend = (q_now - q_yest) / danger
+    d_accel = (q_now - q_3d) / danger
+
+    if model is not None and nearest["key"] in DISTRICTS:
+        pred = predict(
+            model,
+            nearest["key"],
+            rain_24h=round(rain_24h, 1),
+            rain_72h=round(max(rain_24h, rain_72h), 1),
+            rain_7d=round(max(rain_72h, rain_7d), 1),
+            forecast_rain_48h=forecast_48h,
+            river_level_ratio=d_ratio,
+            river_trend_24h=d_trend,
+            soil_moisture=soil_sat,
+            upstream_rain_24h=round(up_24h, 1),
+            upstream_rain_72h=round(up_72h, 1),
+            discharge_accel_72h=d_accel,
+            discharge_m3s=q_now,
+            danger_m3s=danger,
+        )
+        flood_prob = pred.probability
+        flood_level = pred.level
+    else:
+        flood_prob = round(1.0 / (1.0 + math.exp(-(4.5 * (d_ratio - 0.88) + 0.012 * forecast_48h - 1.2))), 3)
+        flood_level = "High" if d_ratio >= 1.0 or flood_prob >= 0.55 else ("Medium" if flood_prob >= 0.25 else "Low")
+
+    # Next 24h hourly strip (every 2 hours = 12 crisp points)
+    hourly_strip = []
+    for offset in range(0, 24, 2):
+        idx = min(len(times) - 1, now_idx + offset)
+        w_code = int(hr["weather_code"][idx] or 1)
+        w_kind, _, _ = _weather_label(w_code)
+        hourly_strip.append(
+            {
+                "time": times[idx][11:16],
+                "temp_c": round(float(hr["temperature_2m"][idx] or 0.0), 1),
+                "precip_prob": int(hr["precipitation_probability"][idx] or 0),
+                "precip_mm": round(float(hr["precipitation"][idx] or 0.0), 1),
+                "wind_kmh": round(float(hr["wind_speed_10m"][idx] or 0.0), 1),
+                "visibility_km": round(float(hr["visibility"][idx] or 10000.0) / 1000.0, 1),
+                "weather_kind": w_kind,
+            }
+        )
+
+    # 7-day daily weather strip (starting from today = index 7 in past_days=7 + forecast_days=7)
+    d_times = dy["time"]
+    today_d_idx = min(len(d_times) - 1, 7)
+    daily_forecast = []
+    for idx in range(today_d_idx, min(len(d_times), today_d_idx + 7)):
+        w_code = int(dy["weather_code"][idx] or 1)
+        w_kind, w_en, w_bn = _weather_label(w_code)
+        daily_forecast.append(
+            {
+                "date": d_times[idx],
+                "weather_kind": w_kind,
+                "weather_en": w_en,
+                "weather_bn": w_bn,
+                "temp_max_c": round(float(dy["temperature_2m_max"][idx] or 0.0), 1),
+                "temp_min_c": round(float(dy["temperature_2m_min"][idx] or 0.0), 1),
+                "precip_sum_mm": round(float(dy["precipitation_sum"][idx] or 0.0), 1),
+                "precip_prob_max": int(dy["precipitation_probability_max"][idx] or 0),
+                "wind_max_kmh": round(float(dy["wind_speed_10m_max"][idx] or 0.0), 1),
+                "et0_mm": round(float(dy["et0_fao_evapotranspiration_sum"][idx] or 0.0), 1),
+                "uv_max": round(float(dy["uv_index_max"][idx] or 0.0), 1),
+            }
+        )
+
+    # 11-day river hydrograph
+    hydrograph = [
+        {
+            "date": dt,
+            "is_forecast": idx > today_idx,
+            "discharge_m3s": round(q_vals[idx], 1),
+            "discharge_mean_m3s": round(q_mean[idx], 1),
+            "discharge_max_m3s": round(q_max[idx], 1),
+            "danger_threshold_m3s": round(danger, 1),
+            "rain_mm": 0.0,
+            "upstream_rain_mm": 0.0,
+        }
+        for idx, dt in enumerate(fl["time"])
+    ]
+
+    # Winter / Cold Wave / Fog / Crop Spray / Flood Advisories
+    cur_temp = round(float(cur.get("temperature_2m", 20.0)), 1)
+    cur_dew = round(float(cur.get("dew_point_2m", 15.0)), 1)
+    cur_vis_km = round(float(cur.get("visibility", 10000.0)) / 1000.0, 1)
+    cur_hum = int(cur.get("relative_humidity_2m", 70))
+    cur_wind = round(float(cur.get("wind_speed_10m", 5.0)), 1)
+    cur_code = int(cur.get("weather_code", 1))
+    cur_kind, cur_w_en, cur_w_bn = _weather_label(cur_code)
+
+    min_tonight = daily_forecast[0]["temp_min_c"] if daily_forecast else cur_temp
+    max_today = daily_forecast[0]["temp_max_c"] if daily_forecast else cur_temp
+    et0_today = daily_forecast[0]["et0_mm"] if daily_forecast else 2.5
+    uv_today = daily_forecast[0]["uv_max"] if daily_forecast else 4.0
+    rain_prob_today = daily_forecast[0]["precip_prob_max"] if daily_forecast else 0
+
+    # Cold wave & fog evaluation
+    if min_tonight <= 10.0:
+        winter_level = "High"
+        winter_en = f"Cold wave alert ({min_tonight}°C tonight). Cover Boro seedbeds with polythene at night and irrigate lightly."
+        winter_bn = f"শৈত্যপ্রবাহ সতর্কতা (রাতে {to_bangla_digits(min_tonight)}°সে.)। বোরো ধানের বীজতলা রাতে পলিথিন দিয়ে ঢেকে রাখুন এবং হালকা সেচ দিন।"
+    elif min_tonight <= 14.0 or cur_vis_km < 2.0 or (cur_temp - cur_dew <= 2.0 and cur_hum >= 82):
+        winter_level = "Medium"
+        winter_en = f"Winter chill & morning fog ({min_tonight}°C low, visibility {cur_vis_km} km). Watch potato & tomato fields for late blight."
+        winter_bn = f"শীত ও ঘন কুয়াশার সম্ভাবনা (সর্বনিম্ন {to_bangla_digits(min_tonight)}°সে., দৃশ্যমানতা {to_bangla_digits(cur_vis_km)} কি.মি.)। আলু ও টমেটো ক্ষেতে নাবি ধসা রোগের দিকে নজর রাখুন।"
+    else:
+        winter_level = "Low"
+        winter_en = f"Mild temperature ({min_tonight}–{max_today}°C). Good conditions for winter vegetables and field work."
+        winter_bn = f"সহনীয় তাপমাত্রা ({to_bangla_digits(min_tonight)}–{to_bangla_digits(max_today)}°সে.)। শীতকালীন সবজি ও মাঠের কাজের জন্য অনুকূল আবহাওয়া।"
+
+    # Spray window evaluation
+    if rain_prob_today >= 45 or cur_wind >= 18.0:
+        spray_status = "Avoid"
+        spray_en = "Avoid spraying fertilizer or pesticides today due to rain or wind."
+        spray_bn = "আজ কীটনাশক বা সার স্প্রে করবেন না (বৃষ্টি বা ঝোড়ো বাতাসের সম্ভাবনা)।"
+    elif rain_prob_today >= 25 or cur_wind >= 12.0:
+        spray_status = "Caution"
+        spray_en = "Spray only during calm morning hours; mild breeze or light cloud expected."
+        spray_bn = "সকালে বাতাস কম থাকলে সতর্কতার সাথে স্প্রে করতে পারেন।"
+    else:
+        spray_status = "Good"
+        spray_en = f"Ideal window for spraying and sun-drying grain (rain chance {rain_prob_today}%, wind {cur_wind} km/h)."
+        spray_bn = f"স্প্রে করা ও ধান শুকানোর জন্য উপযুক্ত সময় (বৃষ্টির সম্ভাবনা {to_bangla_digits(rain_prob_today)}%, বাতাস {to_bangla_digits(cur_wind)} কি.মি./ঘণ্টা)।"
+
+    # Unified Bangla voice summary covering Flood + Weather + Winter + Spraying
+    voice_bn = (
+        f"{loc_bn} এলাকার আজকের আবহাওয়া ও বন্যা বার্তা। "
+        f"বর্তমান তাপমাত্রা {to_bangla_digits(cur_temp)} ডিগ্রি সেলসিয়াস, {cur_w_bn}। "
+        f"আগামী ৪৮ ঘণ্টায় বন্যার ঝুঁকি {to_bangla_digits(round(flood_prob * 100))} শতাংশ। "
+        f"{winter_bn} {spray_bn}"
+    )
+
+    shelters = _nearest_shelters_coords(lat, lon, limit=3)
+
+    payload = {
+        "location": {
+            "name_en": loc_en,
+            "name_bn": loc_bn,
+            "lat": round(lat, 4),
+            "lon": round(lon, 4),
+            "nearest_district": nearest["key"],
+            "district_name_en": nearest["name_en"],
+            "district_name_bn": nearest["name_bn"],
+            "basin": nearest["basin"],
+            "river_name": nearest["river_name"],
+            "upstream_name": nearest["upstream_name"],
+            "elevation_m": nearest["elevation_m"],
+        },
+        "current": {
+            "temp_c": cur_temp,
+            "feels_like_c": round(float(cur.get("apparent_temperature", cur_temp)), 1),
+            "temp_min_c": min_tonight,
+            "temp_max_c": max_today,
+            "humidity": cur_hum,
+            "dew_point_c": cur_dew,
+            "visibility_km": cur_vis_km,
+            "wind_kmh": cur_wind,
+            "wind_gusts_kmh": round(float(cur.get("wind_gusts_10m", cur_wind)), 1),
+            "precipitation_mm": round(float(cur.get("precipitation", 0.0)), 1),
+            "weather_kind": cur_kind,
+            "weather_en": cur_w_en,
+            "weather_bn": cur_w_bn,
+            "us_aqi": aqi_val,
+            "pm2_5": round(float(pm25_val), 1) if pm25_val is not None else None,
+            "et0_mm": et0_today,
+            "uv_max": uv_today,
+            "soil_moisture": round(soil_sat, 3),
+        },
+        "flood": {
+            "probability": flood_prob,
+            "level": flood_level,
+            "discharge_m3s": round(q_now, 1),
+            "danger_m3s": round(danger, 1),
+            "discharge_ratio": round(d_ratio, 3),
+            "rain_24h": round(rain_24h, 1),
+            "upstream_rain_24h": round(up_24h, 1),
+            "forecast_rain_48h": forecast_48h,
+        },
+        "advisories": {
+            "winter": {"level": winter_level, "en": winter_en, "bn": winter_bn},
+            "spray": {"status": spray_status, "en": spray_en, "bn": spray_bn},
+            "voice_bn": voice_bn,
+        },
+        "hourly_strip": hourly_strip,
+        "daily_forecast": daily_forecast,
+        "hydrograph": hydrograph,
+        "shelters": shelters,
+        "sources": [
+            "Open-Meteo ECMWF/GFS Forecast",
+            "GloFAS River Flood API",
+            "Copernicus CAMS Air Quality",
+            "Copernicus DEM Elevation",
+        ],
+    }
+    _CACHE[cache_key] = (time.time(), payload)
+    return payload

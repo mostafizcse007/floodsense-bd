@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+build/
+dist/
+
+# Trained model artifacts are committed for fast serverless cold starts
+!models/*.joblib
+!models/*.json
+!models/.gitkeep
+
+# Raw downloaded data & caches
+data/raw/
+data/.cache/
+data/audio_cache/
+data/historical_hydrology.csv.gz
+
+# Frontend build & deps
+frontend/node_modules/
+frontend/.next/
