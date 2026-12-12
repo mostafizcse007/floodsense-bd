@@ -17,8 +17,7 @@ function resolveSeasonalRegime(pkg: LocationPackage, lang: "en" | "bn") {
   const { current, flood } = pkg;
   if (
     (month >= 5 && month <= 10) ||
-    flood.rain_24h >= 25 ||
-    flood.forecast_rain_48h >= 40 ||
+    flood.rain_24h >= 40 ||
     current.weather_kind === "storm"
   ) {
     return {
