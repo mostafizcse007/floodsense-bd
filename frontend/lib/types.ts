@@ -221,10 +221,14 @@ export interface PlaceSearchResult {
   name: string;
   name_bn: string;
   subtitle: string;
+  subtitle_bn?: string;
+  basin?: string;
+  basin_bn?: string;
   lat: number;
   lon: number;
   district_key: string;
   source: "district" | "geocoder";
+  level?: RiskLevel;
 }
 
 export interface Snapshot64District {

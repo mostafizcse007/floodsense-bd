@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import time
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -28,6 +29,156 @@ GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 
 _CACHE: dict[str, tuple[float, object]] = {}
 TTL_SECONDS = 900
+
+
+POPULAR_DISTRICT_KEYS = [
+    "sunamganj",
+    "sylhet",
+    "kurigram",
+    "sirajganj",
+    "feni",
+    "dhaka",
+    "rajshahi",
+    "khulna",
+    "chittagong",
+    "barisal",
+]
+
+DISTRICT_ALIASES: dict[str, list[str]] = {
+    "barisal": ["barishal", "বরিশাল"],
+    "bogra": ["bogura", "বগুড়া"],
+    "brahamanbaria": ["brahmanbaria", "b baria", "b-baria", "ব্রাহ্মণবাড়িয়া"],
+    "chittagong": ["chattogram", "ctg", "chattagram", "চট্টগ্রাম"],
+    "comilla": ["cumilla", "কুমিল্লা"],
+    "coxs_bazar": ["coxs bazar", "cox bazar", "coxbazar", "cox's bazar", "কক্সবাজার"],
+    "dhaka": ["dacca", "ঢাকা"],
+    "jessore": ["jashore", "যশোর"],
+    "jhalokati": ["jhalokathi", "ঝালকাঠি"],
+    "khagrachhari": ["khagrachari", "খাগড়াছড়ি"],
+    "lakshmipur": ["laxmipur", "লক্ষ্মীপুর"],
+    "maulvibazar": ["moulvibazar", "মৌলভীবাজার"],
+    "nawabganj": ["chapainawabganj", "chapai nawabganj", "chapai", "চাঁপাইনবাবগঞ্জ"],
+    "netrokona": ["netrakona", "নেত্রকোণা"],
+    "rangamati": ["rangamoti", "রাঙ্গামাটি"],
+    "sylhet": ["sylet", "srihatta", "সিলেট"],
+    "sunamganj": ["sunamgonj", "haor", "সুনামগঞ্জ", "হাওর"],
+}
+
+_BASIN_TOKEN_BN: list[tuple[str, str]] = [
+    ("Surma-Meghna (Haor)", "সুরমা-মেঘনা (হাওর)"),
+    ("Brahmaputra-Jamuna", "ব্রহ্মপুত্র-যমুনা"),
+    ("Buriganga-Turag", "বুড়িগঙ্গা-তুরাগ"),
+    ("Ganges-Padma", "গঙ্গা-পদ্মা"),
+    ("Karnaphuli-Halda", "কর্ণফুলী-হালদা"),
+    ("South-Central Estuary", "দক্ষিণ-মধ্যাঞ্চলীয় মোহনা"),
+    ("Coastal / Sundarbans", "উপকূলীয় / সুন্দরবন"),
+    ("Coastal / Meghna Estuary", "উপকূলীয় / মেঘনা মোহনা"),
+    ("Coastal / Tetulia", "উপকূলীয় / তেঁতুলিয়া"),
+    ("Eastern Flash (Gumti)", "পূর্বাঞ্চলীয় পাহাড়ি ঢল (গোমতী)"),
+    ("Eastern Flash (Muhuri)", "পূর্বাঞ্চলীয় পাহাড়ি ঢল (মুহুরী)"),
+    ("Old Brahmaputra Flash", "পুরাতন ব্রহ্মপুত্র ঢল"),
+    ("Old Brahmaputra", "পুরাতন ব্রহ্মপুত্র"),
+    ("Teesta Basin", "তিস্তা অববাহিকা"),
+    ("Teesta-Dharla", "তিস্তা-ধরলা"),
+    ("Teesta-Ghaghat", "তিস্তা-ঘাঘট"),
+    ("Padma-Jamuna Confluence", "পদ্মা-যমুনা সংগম"),
+    ("Padma-Meghna Confluence", "পদ্মা-মেঘনা সংগম"),
+    ("Chattogram Hill Tracts", "পার্বত্য চট্টগ্রাম"),
+    ("Rupsha-Pasur", "রূপসা-পশুর"),
+    ("Lower Meghna Estuary", "নিম্ন মেঘনা মোহনা"),
+    ("Lower Meghna", "নিম্ন মেঘনা"),
+    ("Lower Padma", "নিম্ন পদ্মা"),
+    ("Shitalakshya-Meghna", "শীতলক্ষ্যা-মেঘনা"),
+    ("Turag-Shitalakshya", "তুরাগ-শীতলক্ষ্যা"),
+    ("Manu-Kushiyara", "মনু-কুশিয়ারা"),
+    ("Padma-Jamuna", "পদ্মা-যমুনা"),
+    ("Padma-Arial Khan", "পদ্মা-আড়িয়াল খাঁ"),
+    ("Arial Khan-Padma", "আড়িয়াল খাঁ-পদ্মা"),
+    ("Padma-Dhaleshwari", "পদ্মা-ধলেশ্বরী"),
+    ("Meghna-Titas", "মেঘনা-তিতাস"),
+    ("Meghna-Arial Khan", "মেঘনা-আড়িয়াল খাঁ"),
+    ("Karatoa-Jamuna", "করতোয়া-যমুনা"),
+    ("Ganges-Gorai", "গঙ্গা-গড়াই"),
+    ("Ganges-Mahananda", "গঙ্গা-মহানন্দা"),
+    ("Bhairab-Kobadak", "ভৈরব-কপোতাক্ষ"),
+    ("Atrai-Punarbhaba", "আত্রাই-পুনর্ভবা"),
+    ("Atrai-Choto Jamuna", "আত্রাই-ছোট যমুনা"),
+    ("Baral-Chalan Beel", "বড়াল-চলনবিল"),
+    ("Madhumati-Beel", "মধুমতী-বিল"),
+    ("Noakhali Coastal", "নোয়াখালী উপকূলীয়"),
+    ("Bakkhali-Matamuhuri", "বাঁকখালী-মাতামুহুরী"),
+    ("Kaptai-Karnaphuli", "কাপ্তাই-কর্ণফুলী"),
+]
+_BASIN_BN_MAP = dict(_BASIN_TOKEN_BN)
+
+
+def _normalize_query(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).strip().lower().split())
+
+
+def _basin_to_bn(basin: str) -> str:
+    return _BASIN_BN_MAP.get(basin, basin)
+
+
+def _district_terms(d: dict) -> tuple[list[str], list[str]]:
+    """Return (primary_terms, secondary_terms) for unified EN/BN district matching."""
+    key = _normalize_query(d["key"])
+    name_en = _normalize_query(d["name_en"])
+    name_bn = _normalize_query(d["name_bn"])
+    basin_en = _normalize_query(d["basin"])
+    basin_bn = _normalize_query(_basin_to_bn(d["basin"]))
+    river = _normalize_query(d.get("river_name", ""))
+
+    primary = [name_en, name_bn, key]
+    for alias in DISTRICT_ALIASES.get(d["key"], []):
+        primary.append(_normalize_query(alias))
+    if "ganj" in name_en:
+        primary.append(name_en.replace("ganj", "gonj"))
+    if "gonj" in name_en:
+        primary.append(name_en.replace("gonj", "ganj"))
+
+    secondary = [basin_en, basin_bn, river]
+    return primary, secondary
+
+
+def _format_district_result(d: dict) -> dict:
+    basin_bn = _basin_to_bn(d["basin"])
+    return {
+        "id": f"dist-{d['key']}",
+        "name": d["name_en"],
+        "name_bn": d["name_bn"],
+        "basin": d["basin"],
+        "basin_bn": basin_bn,
+        "subtitle": f"{d['basin']} · District",
+        "subtitle_bn": f"{basin_bn} · জেলা",
+        "lat": d["lat"],
+        "lon": d["lon"],
+        "district_key": d["key"],
+        "source": "district",
+    }
+
+
+def _score_district(q: str, d: dict) -> int | None:
+    primary, secondary = _district_terms(d)
+    if any(term == q for term in primary if term):
+        return 0
+    if any(
+        term.startswith(q) or any(word.startswith(q) for word in term.split())
+        for term in primary
+        if term
+    ):
+        return 1
+    if any(q in term for term in primary if term):
+        return 2
+    if any(
+        term.startswith(q) or any(word.startswith(q) for word in term.split())
+        for term in secondary
+        if term
+    ):
+        return 3
+    if any(q in term for term in secondary if term):
+        return 4
+    return None
 
 
 @lru_cache(maxsize=1)
@@ -71,64 +222,58 @@ def find_nearest_district(lat: float, lon: float, prefer_name: str | None = None
 
 
 def search_bangladesh_places(query: str, limit: int = 10) -> list[dict]:
-    q = query.strip().lower()
+    q = _normalize_query(query)
     all_d = load_all_64_districts()
+    by_key = {d["key"]: d for d in all_d}
     if not q:
-        return [
-            {
-                "id": f"dist-{d['key']}",
-                "name": d["name_en"],
-                "name_bn": d["name_bn"],
-                "subtitle": f"{d['basin']} · District",
-                "lat": d["lat"],
-                "lon": d["lon"],
-                "district_key": d["key"],
-                "source": "district",
-            }
-            for d in all_d[:limit]
-        ]
+        ordered: list[dict] = []
+        seen_keys: set[str] = set()
+        for k in POPULAR_DISTRICT_KEYS:
+            if k in by_key:
+                ordered.append(by_key[k])
+                seen_keys.add(k)
+        for d in all_d:
+            if d["key"] not in seen_keys:
+                ordered.append(d)
+        return [_format_district_result(d) for d in ordered[:limit]]
 
-    matches = []
+    scored: list[tuple[int, int, str, dict]] = []
     for d in all_d:
-        if q in d["name_en"].lower() or q in d["name_bn"] or q in d["key"]:
-            matches.append(
-                {
-                    "id": f"dist-{d['key']}",
-                    "name": d["name_en"],
-                    "name_bn": d["name_bn"],
-                    "subtitle": f"{d['basin']} · District",
-                    "lat": d["lat"],
-                    "lon": d["lon"],
-                    "district_key": d["key"],
-                    "source": "district",
-                }
-            )
+        rank = _score_district(q, d)
+        if rank is not None:
+            scored.append((rank, 0 if d.get("is_primary_basin") else 1, d["name_en"], d))
+    scored.sort(key=lambda item: (item[0], item[1], item[2]))
+    matches = [_format_district_result(item[3]) for item in scored]
 
-    # Also query Open-Meteo Geocoding for any upazila, town, or village in Bangladesh
-    try:
-        resp = requests.get(
-            GEOCODE_URL,
-            params={"name": query.strip(), "count": 8, "countryCode": "BD", "language": "en"},
-            timeout=6,
-        )
-        if resp.ok:
-            for item in resp.json().get("results", []):
-                nearest = find_nearest_district(item["latitude"], item["longitude"])
-                admin = ", ".join(p for p in [item.get("admin2"), item.get("admin1")] if p)
-                matches.append(
-                    {
-                        "id": f"geo-{item['id']}",
-                        "name": item["name"],
-                        "name_bn": item["name"],
-                        "subtitle": admin or f"Near {nearest['name_en']}",
-                        "lat": round(float(item["latitude"]), 4),
-                        "lon": round(float(item["longitude"]), 4),
-                        "district_key": nearest["key"],
-                        "source": "geocoder",
-                    }
-                )
-    except Exception:
-        pass
+    # Query Open-Meteo Geocoding for any upazila, town, or village in Bangladesh if needed
+    if len(matches) < limit:
+        try:
+            resp = requests.get(
+                GEOCODE_URL,
+                params={"name": query.strip(), "count": 8, "countryCode": "BD", "language": "en"},
+                timeout=3,
+            )
+            if resp.ok:
+                for item in resp.json().get("results", []):
+                    nearest = find_nearest_district(item["latitude"], item["longitude"])
+                    admin = ", ".join(p for p in [item.get("admin2"), item.get("admin1")] if p)
+                    matches.append(
+                        {
+                            "id": f"geo-{item['id']}",
+                            "name": item["name"],
+                            "name_bn": item["name"],
+                            "basin": nearest["basin"],
+                            "basin_bn": _basin_to_bn(nearest["basin"]),
+                            "subtitle": admin or f"Near {nearest['name_en']}",
+                            "subtitle_bn": admin or f"{nearest['name_bn']}-এর নিকটবর্তী",
+                            "lat": round(float(item["latitude"]), 4),
+                            "lon": round(float(item["longitude"]), 4),
+                            "district_key": nearest["key"],
+                            "source": "geocoder",
+                        }
+                    )
+        except Exception:
+            pass
 
     # Deduplicate by close coordinates / name
     seen = set()

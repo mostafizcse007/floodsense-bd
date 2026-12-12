@@ -121,6 +121,22 @@ def test_nationwide_64_districts_and_search_and_location():
     results = s.json()["results"]
     assert any("Rajshahi" in r["name"] for r in results)
 
+    for q, expected_key in [
+        ("syl", "sylhet"),
+        ("Sylhet", "sylhet"),
+        ("সিলেট", "sylhet"),
+        ("sunam", "sunamganj"),
+        ("haor", "sunamganj"),
+        ("Chattogram", "chittagong"),
+        ("Barishal", "barisal"),
+        ("Bogura", "bogra"),
+        ("Jashore", "jessore"),
+    ]:
+        sr = client.get("/api/bd/search", params={"q": q})
+        assert sr.status_code == 200
+        keys = [item["district_key"] for item in sr.json()["results"]]
+        assert expected_key in keys, f"Query {q!r} missed {expected_key}: {keys}"
+
     loc = client.get("/api/bd/location?lat=24.3745&lon=88.6042&name_en=Rajshahi")
     assert loc.status_code == 200
     body = loc.json()

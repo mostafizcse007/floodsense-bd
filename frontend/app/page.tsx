@@ -293,6 +293,7 @@ export default function FloodSenseApp() {
 
             <PlaceSearchBar
               activeLabel={activePlaceLabel}
+              snapshot64={snapshot64}
               detectingGps={detectingGps}
               onDetectGps={() => detectGpsLocation(false)}
               onSelectPlace={(pl) => {
