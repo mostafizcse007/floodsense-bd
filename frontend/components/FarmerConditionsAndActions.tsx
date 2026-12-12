@@ -1,12 +1,47 @@
 "use client";
 
 import React from "react";
-import { CloudFog, CloudRain, Droplets, Eye, Home, Snowflake, Sprout, Waves, Wind } from "lucide-react";
+import { CloudFog, CloudLightning, CloudRain, Droplets, Eye, Home, Snowflake, Sprout, Sun, Waves, Wind } from "lucide-react";
 import { usePrefs } from "@/components/PreferencesProvider";
 import type { LocationPackage } from "@/lib/types";
 
 interface FarmerConditionsAndActionsProps {
   pkg: LocationPackage;
+}
+
+function resolveSeasonalRegime(pkg: LocationPackage, lang: "en" | "bn") {
+  const dateStr = pkg.daily_forecast?.[0]?.date || pkg.hydrograph?.[0]?.date || "";
+  const monthPart = dateStr.split("-")[1];
+  const month = monthPart ? Number(monthPart) : new Date().getMonth() + 1;
+
+  const { current, flood } = pkg;
+  if (
+    (month >= 5 && month <= 10) ||
+    flood.rain_24h >= 25 ||
+    flood.forecast_rain_48h >= 40 ||
+    current.weather_kind === "storm"
+  ) {
+    return {
+      title: lang === "bn" ? "বর্ষা, আকস্মিক বন্যা ও বজ্রপাত" : "Monsoon, flash flood & lightning",
+      icon: <CloudLightning className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />,
+    };
+  }
+  if (month >= 3 && month <= 5 && current.temp_max_c >= 35) {
+    return {
+      title: lang === "bn" ? "তাপপ্রবাহ ও কালবৈশাখী" : "Heatwave & nor'wester (Kalboishakhi)",
+      icon: <Sun className="w-4 h-4 text-[var(--risk-medium)] shrink-0" strokeWidth={1.5} />,
+    };
+  }
+  if ((month === 11 || month === 12 || month === 1 || month === 2) && current.temp_min_c < 15) {
+    return {
+      title: lang === "bn" ? "শীত, শৈত্যপ্রবাহ ও কুয়াশা" : "Winter, cold wave & fog",
+      icon: <Snowflake className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />,
+    };
+  }
+  return {
+    title: lang === "bn" ? "কুয়াশা, শিশির ও মৌসুমি পরামর্শ" : "Fog, dew & seasonal advisory",
+    icon: <CloudFog className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />,
+  };
 }
 
 export default function FarmerConditionsAndActions({
@@ -15,6 +50,7 @@ export default function FarmerConditionsAndActions({
   const { lang, t, fmt } = usePrefs();
   const { current, flood, advisories, location, shelters, sources } = pkg;
   const topShelter = shelters[0];
+  const seasonal = resolveSeasonalRegime(pkg, lang);
 
   const ratio = flood.discharge_ratio;
   const riverStageLabel =
@@ -35,12 +71,12 @@ export default function FarmerConditionsAndActions({
 
   return (
     <div className="space-y-4">
-      {/* 3 Total-Package Farmer Action Cards (Winter + Spray/Harvest + Flood/Shelter) */}
+      {/* 3 Total-Package Farmer Action Cards (Seasonal + Spray/Harvest + Flood/Shelter) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-xl surface-card p-4 space-y-2">
           <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
-            <Snowflake className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />
-            <span>{t.winterCardTitle}</span>
+            {seasonal.icon}
+            <span>{seasonal.title}</span>
           </div>
           <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
             {lang === "bn" ? advisories.winter.bn : advisories.winter.en}

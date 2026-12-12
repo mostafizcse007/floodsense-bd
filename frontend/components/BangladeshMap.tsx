@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { CloudRain, Home, MapPin, Waves } from "lucide-react";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { LEVEL_BN } from "@/lib/i18n";
@@ -97,6 +97,10 @@ export default function BangladeshMap({
   const [showDem, setShowDem] = useState(true);
   const [showShelters, setShowShelters] = useState(false);
   const [showReports, setShowReports] = useState(true);
+
+  useEffect(() => {
+    setHovered(null);
+  }, [nationwideMode]);
 
   const byKey = useMemo(() => {
     const m = new Map<string, DistrictCard>();
@@ -220,12 +224,12 @@ export default function BangladeshMap({
             );
           })}
 
-          <g>
+          <g data-mode={nationwideMode ? "live" : "replay"}>
             {paths.map((p) => {
               const card = p.key ? byKey.get(p.key) : undefined;
-              const snap = p.key ? snapByKey.get(p.key) : undefined;
+              const snap = nationwideMode && p.key ? snapByKey.get(p.key) : undefined;
               const isSelected = p.key === selectedDistrict;
-              const effLevel = card?.level ?? (nationwideMode ? snap?.level : undefined);
+              const effLevel = card?.level ?? snap?.level;
               const fill = levelToFill(effLevel);
               const displayName =
                 lang === "bn" && (card?.name_bn || snap?.name_bn || p.nameBn)
@@ -235,17 +239,13 @@ export default function BangladeshMap({
               const clickable = Boolean(p.key && (card || snap));
               return (
                 <path
-                  key={p.name}
+                  key={`${nationwideMode ? "live" : "replay"}-${p.name}`}
                   d={p.d}
                   fill={fill}
                   fillOpacity={effLevel ? (isSelected ? 0.92 : card ? 0.78 : 0.62) : 0.85}
                   stroke={isSelected ? "var(--text-primary)" : "var(--map-stroke)"}
                   strokeWidth={isSelected ? 2 : 0.75}
-                  className={
-                    clickable
-                      ? "cursor-pointer transition-opacity ease-craft duration-150 hover:opacity-95"
-                      : ""
-                  }
+                  className={clickable ? "cursor-pointer hover:opacity-95" : ""}
                   onClick={() => {
                     if (p.key && snap) {
                       onSelectDistrict(p.key, snap.lat, snap.lon, snap.name_en, snap.name_bn);
@@ -267,6 +267,19 @@ export default function BangladeshMap({
                 />
               );
             })}
+            {/* Draw selected district outline cleanly on top of neighbor borders */}
+            {paths
+              .filter((p) => p.key === selectedDistrict)
+              .map((p) => (
+                <path
+                  key={`sel-${nationwideMode ? "live" : "replay"}-${p.name}`}
+                  d={p.d}
+                  fill="none"
+                  stroke="var(--text-primary)"
+                  strokeWidth={2.2}
+                  className="pointer-events-none"
+                />
+              ))}
           </g>
 
           {showDem &&

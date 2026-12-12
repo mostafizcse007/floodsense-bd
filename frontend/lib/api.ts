@@ -56,9 +56,10 @@ export const ingestFFWCReading = (body: {
 export const clearFFWCReading = (district: string) =>
   apiFetch(`/api/ffwc/ingest/${encodeURIComponent(district)}`, { method: "DELETE" });
 
-export const getBdSnapshot = (forceRefresh = false) =>
+export const getBdSnapshot = (forceRefresh = false, signal?: AbortSignal) =>
   apiFetch<{ districts: Snapshot64District[] }>(
-    `/api/bd/snapshot?force_refresh=${forceRefresh}`
+    `/api/bd/snapshot?force_refresh=${forceRefresh}`,
+    { signal }
   );
 
 export const searchBdPlaces = (q: string) =>
@@ -70,22 +71,24 @@ export const getLocationPackage = (
   lat: number,
   lon: number,
   nameEn?: string,
-  nameBn?: string
+  nameBn?: string,
+  signal?: AbortSignal
 ) => {
   const params = new URLSearchParams({ lat: String(lat), lon: String(lon) });
   if (nameEn) params.set("name_en", nameEn);
   if (nameBn) params.set("name_bn", nameBn);
-  return apiFetch<LocationPackage>(`/api/bd/location?${params.toString()}`);
+  return apiFetch<LocationPackage>(`/api/bd/location?${params.toString()}`, { signal });
 };
 
-export const getLiveForecast = (forceRefresh = false) =>
-  apiFetch<ForecastPayload>(`/api/forecast/live?force_refresh=${forceRefresh}`);
+export const getLiveForecast = (forceRefresh = false, signal?: AbortSignal) =>
+  apiFetch<ForecastPayload>(`/api/forecast/live?force_refresh=${forceRefresh}`, { signal });
 
 export const getReplayEvents = () => apiFetch<ReplayEventMeta[]>("/api/replay");
 
-export const getReplayData = (eventId: string, date?: string) =>
+export const getReplayData = (eventId: string, date?: string, signal?: AbortSignal) =>
   apiFetch<ForecastPayload>(
-    `/api/replay/${eventId}${date ? `?date=${encodeURIComponent(date)}` : ""}`
+    `/api/replay/${eventId}${date ? `?date=${encodeURIComponent(date)}` : ""}`,
+    { signal }
   );
 
 export const getShelters = (district?: string) =>

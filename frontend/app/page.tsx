@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Moon, RefreshCw, Sun } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { History, Moon, RefreshCw, Sun } from "lucide-react";
 import BangladeshMap from "@/components/BangladeshMap";
 import BenchmarkModal from "@/components/BenchmarkModal";
 import CrowdsourcedFeed from "@/components/CrowdsourcedFeed";
@@ -79,9 +79,9 @@ function replayCardToPackage(card: DistrictCard): LocationPackage {
     },
     advisories: {
       winter: {
-        level: "Low",
-        en: "Monsoon cloudburst pattern (June 2022 historical replay).",
-        bn: "মৌসুমি ভারী বর্ষণ পরিস্থিতি (জুন ২০২২ বন্যার ঐতিহাসিক তথ্য)।",
+        level: "High",
+        en: "Extreme monsoon cloudburst and lightning across the basin (June 2022 historical replay). Keep field drainage clear and avoid open water.",
+        bn: "অববাহিকায় অতিভারী মৌসুমি বর্ষণ ও বজ্রপাত (জুন ২০২২ ঐতিহাসিক রিপ্লে)। খেতের পানি নিষ্কাশন খোলা রাখুন এবং খোলা জলাশয় এড়িয়ে চলুন।",
       },
       spray: {
         status: "Avoid",
@@ -117,12 +117,30 @@ function replayCardToPackage(card: DistrictCard): LocationPackage {
   };
 }
 
+type AppMode = "live" | "replay_2022";
+
+interface DashboardViewState {
+  mode: AppMode;
+  selectedDistrict: string;
+  liveDistrict: string;
+  livePayload: ForecastPayload | null;
+  replayPayload: ForecastPayload | null;
+  snapshot64: Snapshot64District[];
+  locationPkg: LocationPackage | null;
+}
+
 export default function FloodSenseApp() {
   const { lang, setLang, theme, toggleTheme, t, fmt } = usePrefs();
 
-  const [payload, setPayload] = useState<ForecastPayload | null>(null);
-  const [snapshot64, setSnapshot64] = useState<Snapshot64District[]>([]);
-  const [locationPkg, setLocationPkg] = useState<LocationPackage | null>(null);
+  const [view, setView] = useState<DashboardViewState>({
+    mode: "live",
+    selectedDistrict: "dhaka",
+    liveDistrict: "dhaka",
+    livePayload: null,
+    replayPayload: null,
+    snapshot64: [],
+    locationPkg: null,
+  });
   const [detectingGps, setDetectingGps] = useState(false);
   const [gpsBanner, setGpsBanner] = useState<string | null>(null);
 
@@ -131,12 +149,12 @@ export default function FloodSenseApp() {
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [reports, setReports] = useState<CommunityReport[]>([]);
 
-  const [mode, setMode] = useState<"live" | "replay">("live");
-  const [selectedDistrict, setSelectedDistrict] = useState<string>("dhaka");
   const [showBenchmark, setShowBenchmark] = useState(false);
-
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const modeAbortRef = useRef<AbortController | null>(null);
+  const placeAbortRef = useRef<AbortController | null>(null);
 
   const refreshReports = useCallback(async () => {
     const r = await getReports();
@@ -144,13 +162,42 @@ export default function FloodSenseApp() {
   }, []);
 
   const loadPlace = useCallback(
-    async (lat: number, lon: number, nameEn?: string, nameBn?: string, districtKey?: string) => {
+    async (
+      lat: number,
+      lon: number,
+      nameEn?: string,
+      nameBn?: string,
+      districtKey?: string,
+      switchToLive = false
+    ) => {
+      placeAbortRef.current?.abort();
+      const controller = new AbortController();
+      placeAbortRef.current = controller;
+
+      if (switchToLive) {
+        modeAbortRef.current?.abort();
+        setView((prev) => ({
+          ...prev,
+          mode: "live",
+          selectedDistrict: districtKey || prev.liveDistrict,
+          liveDistrict: districtKey || prev.liveDistrict,
+        }));
+      }
+
       try {
-        const pkg = await getLocationPackage(lat, lon, nameEn, nameBn);
-        setLocationPkg(pkg);
-        setSelectedDistrict(districtKey || pkg.location.nearest_district);
+        const pkg = await getLocationPackage(lat, lon, nameEn, nameBn, controller.signal);
+        if (controller.signal.aborted) return;
+        const resolvedKey = districtKey || pkg.location.nearest_district;
+        setView((prev) => ({
+          ...prev,
+          mode: switchToLive ? "live" : prev.mode,
+          locationPkg: pkg,
+          liveDistrict: resolvedKey,
+          selectedDistrict: prev.mode === "live" || switchToLive ? resolvedKey : prev.selectedDistrict,
+        }));
         setGpsBanner(null);
       } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
         setError(err instanceof Error ? err.message : "Failed to load location forecast");
       }
     },
@@ -170,10 +217,10 @@ export default function FloodSenseApp() {
           const insideBd =
             latitude >= 20.5 && latitude <= 26.7 && longitude >= 88.0 && longitude <= 92.75;
           if (insideBd) {
-            await loadPlace(latitude, longitude);
+            await loadPlace(latitude, longitude, undefined, undefined, undefined, !silentOnDeny);
           } else {
             if (!silentOnDeny) setGpsBanner(t.gpsOutsideBd);
-            await loadPlace(23.8103, 90.4125, "Dhaka", "ঢাকা", "dhaka");
+            await loadPlace(23.8103, 90.4125, "Dhaka", "ঢাকা", "dhaka", !silentOnDeny);
           }
           setDetectingGps(false);
         },
@@ -188,16 +235,30 @@ export default function FloodSenseApp() {
   );
 
   const loadLive = useCallback(async (force = false) => {
+    modeAbortRef.current?.abort();
+    const controller = new AbortController();
+    modeAbortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const [live, snap] = await Promise.all([getLiveForecast(force), getBdSnapshot(force)]);
-      setPayload(live);
-      setSnapshot64(snap.districts);
+      const [live, snap] = await Promise.all([
+        getLiveForecast(force, controller.signal),
+        getBdSnapshot(force, controller.signal),
+      ]);
+      if (controller.signal.aborted) return;
+      setView((prev) => ({
+        ...prev,
+        livePayload: live,
+        snapshot64: snap.districts,
+      }));
     } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
       setError(err instanceof Error ? err.message : "Failed to load live forecast");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -214,38 +275,82 @@ export default function FloodSenseApp() {
     loadLive(false);
     loadPlace(23.8103, 90.4125, "Dhaka", "ঢাকা", "dhaka");
     detectGpsLocation(true);
+
+    return () => {
+      modeAbortRef.current?.abort();
+      placeAbortRef.current?.abort();
+    };
   }, [loadLive, loadPlace, detectGpsLocation]);
 
+  const activePayload = view.mode === "replay_2022" ? view.replayPayload : view.livePayload;
+
   const activeReplayCard = useMemo(() => {
-    if (!payload) return null;
+    if (!view.replayPayload) return null;
     return (
-      payload.districts.find((d) => d.district === selectedDistrict) ||
-      payload.districts[0] ||
+      view.replayPayload.districts.find((d) => d.district === view.selectedDistrict) ||
+      view.replayPayload.districts[0] ||
       null
     );
-  }, [payload, selectedDistrict]);
+  }, [view.replayPayload, view.selectedDistrict]);
 
   const activePkg = useMemo(() => {
-    if (mode === "replay" && activeReplayCard) {
+    if (view.mode === "replay_2022" && activeReplayCard) {
       return replayCardToPackage(activeReplayCard);
     }
-    return locationPkg;
-  }, [mode, activeReplayCard, locationPkg]);
+    return view.locationPkg;
+  }, [view.mode, activeReplayCard, view.locationPkg]);
 
-  async function toggleQuickFloodDemo() {
-    if (mode === "replay") {
-      setMode("live");
-      await loadLive(false);
-    } else {
-      setLoading(true);
-      try {
-        const rep = await getReplayData("2022_sylhet", "2022-06-17");
-        setPayload(rep);
-        setMode("replay");
-        setSelectedDistrict("sunamganj");
-      } finally {
+  const returnToLive = useCallback(() => {
+    modeAbortRef.current?.abort();
+    setView((prev) => ({
+      ...prev,
+      mode: "live",
+      selectedDistrict: prev.liveDistrict,
+    }));
+    if (!view.livePayload) {
+      void loadLive(false);
+    }
+  }, [view.livePayload, loadLive]);
+
+  const enterReplay2022 = useCallback(async () => {
+    modeAbortRef.current?.abort();
+    if (view.replayPayload) {
+      setView((prev) => ({
+        ...prev,
+        mode: "replay_2022",
+        selectedDistrict: "sunamganj",
+      }));
+      return;
+    }
+
+    const controller = new AbortController();
+    modeAbortRef.current = controller;
+    setLoading(true);
+    setError(null);
+    try {
+      const rep = await getReplayData("2022_sylhet", "2022-06-17", controller.signal);
+      if (controller.signal.aborted) return;
+      setView((prev) => ({
+        ...prev,
+        mode: "replay_2022",
+        replayPayload: rep,
+        selectedDistrict: "sunamganj",
+      }));
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+      setError(err instanceof Error ? err.message : "Failed to load 2022 flood replay");
+    } finally {
+      if (!controller.signal.aborted) {
         setLoading(false);
       }
+    }
+  }, [view.replayPayload]);
+
+  function toggleQuickFloodDemo() {
+    if (view.mode === "replay_2022") {
+      returnToLive();
+    } else {
+      void enterReplay2022();
     }
   }
 
@@ -293,37 +398,62 @@ export default function FloodSenseApp() {
 
             <PlaceSearchBar
               activeLabel={activePlaceLabel}
-              snapshot64={snapshot64}
+              snapshot64={view.snapshot64}
               detectingGps={detectingGps}
               onDetectGps={() => detectGpsLocation(false)}
               onSelectPlace={(pl) => {
-                setMode("live");
-                loadPlace(pl.lat, pl.lon, pl.name_en, pl.name_bn, pl.district_key);
+                loadPlace(pl.lat, pl.lon, pl.name_en, pl.name_bn, pl.district_key, true);
               }}
             />
           </div>
 
           {/* Right Controls */}
           <div className="flex flex-wrap items-center gap-2">
-            {mode === "live" && (
-              <button
-                onClick={() => loadLive(true)}
-                disabled={loading}
-                aria-label="Refresh live telemetry"
-                className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} strokeWidth={1.5} />
-              </button>
+            {view.mode === "replay_2022" && (
+              <div className="inline-flex items-center gap-2 h-9 px-3 rounded-lg bg-[var(--risk-high)]/10 border border-[var(--risk-high)]/40 text-[12px]">
+                <History className="w-3.5 h-3.5 text-[var(--risk-high)] shrink-0" strokeWidth={1.5} />
+                <span className="font-medium text-[var(--risk-high)]">
+                  {lang === "bn" ? "রিপ্লে: জুন ২০২২ বন্যা" : "REPLAY: June 2022 Flood"}
+                </span>
+                <button
+                  type="button"
+                  onClick={returnToLive}
+                  className="ml-1 px-2 py-0.5 rounded bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] text-[11px] font-medium hover:opacity-90 transition-opacity"
+                >
+                  {lang === "bn" ? "লাইভে ফিরুন" : "Return to Live"}
+                </button>
+              </div>
             )}
 
-            {payload && (
+            <button
+              onClick={() => loadLive(true)}
+              disabled={loading || view.mode === "replay_2022"}
+              title={
+                view.mode === "replay_2022"
+                  ? lang === "bn"
+                    ? "রিপ্লে মোডে লাইভ রিফ্রেশ বন্ধ (লাইভে ফিরুন)"
+                    : "Live refresh disabled during June 2022 replay"
+                  : lang === "bn"
+                  ? "লাইভ তথ্য রিফ্রেশ করুন"
+                  : "Refresh live telemetry"
+              }
+              aria-label="Refresh live telemetry"
+              className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${loading && view.mode === "live" ? "animate-spin" : ""}`}
+                strokeWidth={1.5}
+              />
+            </button>
+
+            {activePayload && (
               <button
                 onClick={() => setShowBenchmark(true)}
                 className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
               >
                 <span>{t.validation}</span>
                 <span className="num-tabular text-[var(--text-primary)]">
-                  {fmt(payload.model_metrics.roc_auc, 3)}
+                  {fmt(activePayload.model_metrics.roc_auc, 3)}
                 </span>
               </button>
             )}
@@ -397,7 +527,7 @@ export default function FloodSenseApp() {
             <div className="lg:col-span-7 space-y-4">
               <FarmerHeroCard
                 pkg={activePkg}
-                isReplay={mode === "replay"}
+                isReplay={view.mode === "replay_2022"}
                 onToggleDemoFlood={toggleQuickFloodDemo}
               />
               <FarmerConditionsAndActions pkg={activePkg} />
@@ -414,16 +544,21 @@ export default function FloodSenseApp() {
               <BangladeshMap
                 geojson={geojson}
                 demGrid={demGrid}
-                districts={payload?.districts || []}
-                snapshot64={snapshot64}
-                nationwideMode={mode === "live"}
-                selectedDistrict={selectedDistrict}
+                districts={activePayload?.districts || []}
+                snapshot64={view.mode === "live" ? view.snapshot64 : []}
+                nationwideMode={view.mode === "live"}
+                selectedDistrict={view.selectedDistrict}
                 onSelectDistrict={(key, lat, lon, nameEn, nameBn) => {
-                  setMode("live");
-                  if (lat !== undefined && lon !== undefined) {
+                  if (view.mode === "replay_2022") {
+                    setView((prev) => ({ ...prev, selectedDistrict: key }));
+                  } else if (lat !== undefined && lon !== undefined) {
                     loadPlace(lat, lon, nameEn, nameBn, key);
                   } else {
-                    setSelectedDistrict(key);
+                    setView((prev) => ({
+                      ...prev,
+                      selectedDistrict: key,
+                      liveDistrict: key,
+                    }));
                   }
                 }}
                 shelters={shelters}
@@ -436,8 +571,8 @@ export default function FloodSenseApp() {
               />
               <CrowdsourcedFeed
                 reports={reports}
-                districts={payload?.districts || []}
-                selectedDistrict={selectedDistrict}
+                districts={activePayload?.districts || []}
+                selectedDistrict={view.selectedDistrict}
                 selectedLabel={activePlaceLabel}
                 onRefreshReports={refreshReports}
               />
@@ -458,10 +593,10 @@ export default function FloodSenseApp() {
         </div>
       </footer>
 
-      {showBenchmark && payload && (
+      {showBenchmark && activePayload && (
         <BenchmarkModal
-          metrics={payload.model_metrics}
-          importances={payload.feature_importances}
+          metrics={activePayload.model_metrics}
+          importances={activePayload.feature_importances}
           onClose={() => setShowBenchmark(false)}
         />
       )}

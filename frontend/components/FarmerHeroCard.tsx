@@ -12,6 +12,22 @@ interface FarmerHeroCardProps {
   onToggleDemoFlood: () => void;
 }
 
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS_BN = ["জানু", "ফেব্রু", "মার্চ", "এপ্রি", "মে", "জুন", "জুলা", "আগ", "সেপ্টে", "অক্টো", "নভে", "ডিসে"];
+
+function formatOutlookDate(isoDate: string, lang: "en" | "bn"): string {
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return lang === "bn" ? toBnDigits(isoDate.slice(5)) : isoDate.slice(5);
+  const mIdx = Number(parts[1]) - 1;
+  const day = Number(parts[2]);
+  if (Number.isNaN(mIdx) || mIdx < 0 || mIdx > 11 || Number.isNaN(day)) {
+    return lang === "bn" ? toBnDigits(isoDate.slice(5)) : isoDate.slice(5);
+  }
+  return lang === "bn"
+    ? `${toBnDigits(day)} ${MONTHS_BN[mIdx]}`
+    : `${MONTHS_EN[mIdx]} ${day}`;
+}
+
 function WeatherGlyph({ kind }: { kind: string }) {
   if (kind === "fog") return <CloudFog className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />;
   if (kind === "storm") return <CloudLightning className="w-4 h-4 text-[var(--risk-medium)]" strokeWidth={1.5} />;
@@ -153,13 +169,11 @@ export default function FarmerHeroCard({
           <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
             {daily_forecast.map((d, idx) => {
               const label =
-                idx === 0
+                !isReplay && idx === 0
                   ? t.todayLabel
-                  : idx === 1
+                  : !isReplay && idx === 1
                   ? t.tomorrowLabel
-                  : lang === "bn"
-                  ? toBnDigits(d.date.slice(5))
-                  : d.date.slice(5);
+                  : formatOutlookDate(d.date, lang);
               return (
                 <div
                   key={d.date}
