@@ -1,7 +1,9 @@
 "use client";
 
 import React from "react";
+import { motion } from "motion/react";
 import { X } from "lucide-react";
+import { CRAFT_EASE, SPRING_SMOOTH } from "@/components/MotionPrimitives";
 import { usePrefs } from "@/components/PreferencesProvider";
 import type { ModelMetrics } from "@/lib/types";
 
@@ -30,13 +32,26 @@ export default function BenchmarkModal({
   const persistPrePct = Math.round(metrics.persistence_pre_crossing_recall * 1000) / 10;
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-label="Out-of-sample hydrological benchmark"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2, ease: CRAFT_EASE }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
     >
-      <div className="w-full max-w-2xl rounded-2xl surface-card p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 8 }}
+        transition={SPRING_SMOOTH}
+        className="w-full max-w-2xl rounded-2xl surface-card p-6 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl"
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3 className="text-[16px] font-medium text-[var(--text-primary)]">
@@ -178,7 +193,7 @@ export default function BenchmarkModal({
         <div className="text-[12px] text-[var(--text-muted)] pt-2 border-t border-[var(--border-hairline)]">
           Source: {metrics.data_source}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

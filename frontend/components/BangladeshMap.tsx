@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CloudRain, Home, MapPin, Waves } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Box, CloudRain, Home, MapPin, Waves } from "lucide-react";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { LEVEL_BN } from "@/lib/i18n";
 import { BD_DISTRICT_INDEX } from "@/lib/searchIndex";
@@ -363,6 +364,7 @@ export default function BangladeshMap({
   const [showDem, setShowDem] = useState(true);
   const [showShelters, setShowShelters] = useState(false);
   const [showReports, setShowReports] = useState(true);
+  const [is3D, setIs3D] = useState(false);
 
   const activeHovered = hovered && hovered.mode === nationwideMode ? hovered : null;
 
@@ -491,6 +493,19 @@ export default function BangladeshMap({
               <span>{item.label}</span>
             </button>
           ))}
+          <button
+            type="button"
+            data-testid="map-3d-toggle"
+            onClick={() => setIs3D((v) => !v)}
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[12px] font-medium transition-colors ease-craft duration-150 ${
+              is3D
+                ? "bg-[var(--accent)]/15 border-[var(--accent)]/50 text-[var(--accent)]"
+                : "bg-transparent border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
+            }`}
+          >
+            <Box className="w-3.5 h-3.5" strokeWidth={1.6} />
+            <span>{is3D ? "3D" : "2D"}</span>
+          </button>
         </div>
       </div>
 
@@ -498,13 +513,25 @@ export default function BangladeshMap({
       <div
         ref={containerRef}
         onMouseLeave={() => setHovered(null)}
+        style={{ perspective: "1100px" }}
         className="relative bg-[var(--map-bg)] min-h-[460px] flex items-center justify-center overflow-hidden"
       >
-        <svg
-          viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-          className="w-full h-full max-h-[580px] select-none"
-          onMouseLeave={() => setHovered(null)}
+        <motion.div
+          animate={{
+            rotateX: is3D ? 36 : 0,
+            rotateZ: is3D ? -4 : 0,
+            scale: is3D ? 0.94 : 1,
+            y: is3D ? -8 : 0,
+          }}
+          transition={{ type: "spring", stiffness: 200, damping: 24 }}
+          style={{ transformStyle: "preserve-3d" }}
+          className="w-full flex items-center justify-center"
         >
+          <svg
+            viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+            className="w-full h-full max-h-[580px] select-none"
+            onMouseLeave={() => setHovered(null)}
+          >
           {/* Lat/Lon Graticule */}
           {[21, 22, 23, 24, 25, 26].map((lat) => {
             const [, y] = project(MIN_LON, lat);
@@ -764,6 +791,59 @@ export default function BangladeshMap({
               );
             })}
 
+          {/* 3D Glowing Risk Pillars (when 3D mode is active) */}
+          {is3D && (
+            <g className="pointer-events-none" data-testid="map-3d-pillars">
+              {(snapshot64.length > 0 ? snapshot64 : districts).map((item) => {
+                const prob = item.probability ?? 0;
+                if (prob < 0.12) return null;
+                const key = "district" in item ? item.district : "";
+                const [px, py] = project(item.lon, item.lat);
+                const height = Math.max(12, Math.round(prob * 78));
+                const color =
+                  item.level === "High"
+                    ? "var(--risk-high)"
+                    : item.level === "Medium"
+                    ? "var(--risk-medium)"
+                    : "var(--accent)";
+                return (
+                  <g key={`pillar-${key}`}>
+                    <ellipse
+                      cx={px}
+                      cy={py}
+                      rx={5.5}
+                      ry={2.8}
+                      fill={color}
+                      fillOpacity={0.28}
+                    />
+                    <motion.line
+                      x1={px}
+                      y1={py}
+                      x2={px}
+                      initial={{ y2: py }}
+                      animate={{ y2: py - height }}
+                      transition={{ type: "spring", stiffness: 220, damping: 22 }}
+                      stroke={color}
+                      strokeWidth={4}
+                      strokeLinecap="round"
+                      strokeOpacity={0.85}
+                    />
+                    <motion.circle
+                      cx={px}
+                      initial={{ cy: py }}
+                      animate={{ cy: py - height }}
+                      transition={{ type: "spring", stiffness: 220, damping: 22 }}
+                      r={3.2}
+                      fill="#ffffff"
+                      stroke={color}
+                      strokeWidth={1.6}
+                    />
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
           {/* Collision-Free Priority Labels (Selected Pill + Regional Anchors + Basin Hubs) */}
           <g className="pointer-events-none" data-testid="map-labels">
             {placedLabels.map((lbl) => {
@@ -773,6 +853,15 @@ export default function BangladeshMap({
               if (lbl.tier === 1) {
                 return (
                   <g key={`lbl-${lbl.key}`} data-label-tier="selected">
+                    <circle
+                      cx={lbl.cx}
+                      cy={lbl.cy}
+                      r={lbl.dotR + 3}
+                      fill="none"
+                      stroke="var(--accent)"
+                      strokeWidth={1.5}
+                      className="radar-ring"
+                    />
                     <circle
                       cx={lbl.cx}
                       cy={lbl.cy}
@@ -884,19 +973,26 @@ export default function BangladeshMap({
               );
             })}
           </g>
-        </svg>
+          </svg>
+        </motion.div>
 
         {/* Container-Aware Floating Tooltip */}
-        {activeHovered && (activeHovered.card || activeHovered.snap) && tooltipPos && (
-          <div
-            ref={tooltipRef}
-            data-testid="map-tooltip"
-            className="pointer-events-none absolute z-20 w-56 p-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-strong)] shadow-[0_8px_24px_rgba(0,0,0,0.18)] text-[12px]"
-            style={{
-              left: tooltipPos.left,
-              top: tooltipPos.top,
-            }}
-          >
+        <AnimatePresence>
+          {activeHovered && (activeHovered.card || activeHovered.snap) && tooltipPos && (
+            <motion.div
+              ref={tooltipRef}
+              key={activeHovered.key || activeHovered.name}
+              data-testid="map-tooltip"
+              initial={{ opacity: 0, scale: 0.94, y: 4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 2 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-none absolute z-20 w-56 p-3 rounded-xl bg-[var(--bg-card)]/95 backdrop-blur-md border border-[var(--border-strong)] shadow-[0_12px_32px_rgba(0,0,0,0.22)] text-[12px]"
+              style={{
+                left: tooltipPos.left,
+                top: tooltipPos.top,
+              }}
+            >
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-[var(--text-primary)] truncate">{activeHovered.name}</span>
               <span className="inline-flex items-center gap-1.5 shrink-0 num-tabular text-[var(--text-secondary)]">
@@ -927,8 +1023,9 @@ export default function BangladeshMap({
                 </span>
               </div>
             </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Dynamic Legend Footer */}

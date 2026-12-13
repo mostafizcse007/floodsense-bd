@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { History, MapPinOff, Moon, PhoneCall, RefreshCw, Sun, WifiOff, X } from "lucide-react";
 import BangladeshMap from "@/components/BangladeshMap";
 import BenchmarkModal from "@/components/BenchmarkModal";
@@ -9,6 +10,7 @@ import DashboardSkeleton from "@/components/DashboardSkeleton";
 import FarmerConditionsAndActions from "@/components/FarmerConditionsAndActions";
 import FarmerHeroCard from "@/components/FarmerHeroCard";
 import HydrographChart from "@/components/HydrographChart";
+import { LivePulseBeacon, MotionCard, SPRING_SNAPPY } from "@/components/MotionPrimitives";
 import PlaceSearchBar from "@/components/PlaceSearchBar";
 import { usePrefs } from "@/components/PreferencesProvider";
 import TelegramAlertCard from "@/components/TelegramAlertCard";
@@ -720,38 +722,46 @@ export default function FloodSenseApp() {
   const isUpdating = isSwitchingPlace || (loading && view.mode === "replay_2022");
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-deep)]">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 min-h-[60px] py-2 flex flex-wrap items-center justify-between gap-3">
-          {/* Brand + Search + GPS */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2.5">
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 20 20"
-                fill="none"
-                aria-hidden="true"
-                className="shrink-0"
-              >
-                <path
-                  d="M2 7.5C4.5 5 7.5 5 10 7.5C12.5 10 15.5 10 18 7.5"
-                  stroke="var(--accent)"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M2 12.5C4.5 10 7.5 10 10 12.5C12.5 15 15.5 15 18 12.5"
-                  stroke="var(--text-secondary)"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="text-[16px] font-medium tracking-[-0.01em] text-[var(--text-primary)] leading-none">
-                FloodSense BD
-              </span>
-            </div>
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
+        {/* Top Navigation */}
+        <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] glass-header">
+          <div className="max-w-[1320px] mx-auto px-4 sm:px-6 min-h-[60px] py-2 flex flex-wrap items-center justify-between gap-3">
+            {/* Brand + Search + GPS */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2.5">
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  aria-hidden="true"
+                  className="shrink-0"
+                >
+                  <path
+                    d="M2 7.5C4.5 5 7.5 5 10 7.5C12.5 10 15.5 10 18 7.5"
+                    stroke="var(--accent)"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M2 12.5C4.5 10 7.5 10 10 12.5C12.5 15 15.5 15 18 12.5"
+                    stroke="var(--text-secondary)"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="text-[16px] font-medium tracking-[-0.01em] text-[var(--text-primary)] leading-none">
+                  FloodSense BD
+                </span>
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[10px] font-medium tracking-wider uppercase text-[var(--text-muted)]">
+                  <LivePulseBeacon
+                    size="sm"
+                    colorVar={view.mode === "replay_2022" ? "var(--risk-high)" : "var(--risk-low)"}
+                  />
+                  {view.mode === "replay_2022" ? "REPLAY" : "LIVE"}
+                </span>
+              </div>
 
             <PlaceSearchBar
               activeLabel={activePlaceLabel}
@@ -823,23 +833,37 @@ export default function FloodSenseApp() {
             >
               <button
                 onClick={() => setLang("bn")}
-                className={`h-8 px-2.5 rounded-[6px] font-medium font-bn transition-colors ${
+                className={`relative h-8 px-2.5 rounded-[6px] font-medium font-bn transition-colors ${
                   lang === "bn"
-                    ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"
+                    ? "text-[var(--text-primary)]"
                     : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                 }`}
               >
-                বাংলা
+                {lang === "bn" && (
+                  <motion.span
+                    layoutId="lang-toggle-pill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-[6px] bg-[var(--bg-raised)]"
+                  />
+                )}
+                <span className="relative z-10">বাংলা</span>
               </button>
               <button
                 onClick={() => setLang("en")}
-                className={`h-8 px-2.5 rounded-[6px] font-medium transition-colors ${
+                className={`relative h-8 px-2.5 rounded-[6px] font-medium transition-colors ${
                   lang === "en"
-                    ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"
+                    ? "text-[var(--text-primary)]"
                     : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                 }`}
               >
-                EN
+                {lang === "en" && (
+                  <motion.span
+                    layoutId="lang-toggle-pill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-[6px] bg-[var(--bg-raised)]"
+                  />
+                )}
+                <span className="relative z-10">EN</span>
               </button>
             </div>
 
@@ -940,73 +964,85 @@ export default function FloodSenseApp() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left: Weather + Flood Hero + Seasonal Farmer Advisories + Telegram Bot */}
             <div className="lg:col-span-7 space-y-4">
-              <FarmerHeroCard
-                pkg={effectivePkg}
-                isReplay={view.mode === "replay_2022"}
-                isUpdating={isUpdating}
-                lastUpdatedAt={lastUpdatedAt}
-                shockMm={shockMm}
-                isSimulating={isSimulating}
-                onChangeShockMm={(mm) => {
-                  setShockMm(mm);
-                  if (mm === 0) {
-                    setSimResult(null);
+              <MotionCard delay={0}>
+                <FarmerHeroCard
+                  pkg={effectivePkg}
+                  isReplay={view.mode === "replay_2022"}
+                  isUpdating={isUpdating}
+                  lastUpdatedAt={lastUpdatedAt}
+                  shockMm={shockMm}
+                  isSimulating={isSimulating}
+                  onChangeShockMm={(mm) => {
+                    setShockMm(mm);
+                    if (mm === 0) {
+                      setSimResult(null);
+                    }
+                  }}
+                  onToggleDemoFlood={toggleQuickFloodDemo}
+                />
+              </MotionCard>
+              <MotionCard delay={0.07}>
+                <FarmerConditionsAndActions pkg={effectivePkg} isUpdating={isUpdating} />
+              </MotionCard>
+              <MotionCard delay={0.14}>
+                <TelegramAlertCard
+                  districtKey={effectivePkg.location.nearest_district}
+                  districtName={
+                    lang === "bn" ? effectivePkg.location.district_name_bn : effectivePkg.location.district_name_en
                   }
-                }}
-                onToggleDemoFlood={toggleQuickFloodDemo}
-              />
-              <FarmerConditionsAndActions pkg={effectivePkg} isUpdating={isUpdating} />
-              <TelegramAlertCard
-                districtKey={effectivePkg.location.nearest_district}
-                districtName={
-                  lang === "bn" ? effectivePkg.location.district_name_bn : effectivePkg.location.district_name_en
-                }
-              />
+                />
+              </MotionCard>
             </div>
 
             {/* Right: All-64-District Interactive Map + River Hydrograph + Logical Field Reports */}
             <div className="lg:col-span-5 space-y-4">
-              <BangladeshMap
-                geojson={geojson}
-                demGrid={demGrid}
-                districts={effectiveDistricts}
-                snapshot64={effectiveSnapshot64}
-                nationwideMode={view.mode === "live"}
-                selectedDistrict={view.selectedDistrict}
-                onSelectDistrict={(key, lat, lon, nameEn, nameBn) => {
-                  if (view.mode === "replay_2022") {
-                    setView((prev) => ({ ...prev, selectedDistrict: key }));
-                  } else if (lat !== undefined && lon !== undefined) {
-                    loadPlace(lat, lon, nameEn, nameBn, key);
-                  } else {
-                    setView((prev) => ({
-                      ...prev,
-                      selectedDistrict: key,
-                      liveDistrict: key,
-                    }));
+              <MotionCard delay={0.04}>
+                <BangladeshMap
+                  geojson={geojson}
+                  demGrid={demGrid}
+                  districts={effectiveDistricts}
+                  snapshot64={effectiveSnapshot64}
+                  nationwideMode={view.mode === "live"}
+                  selectedDistrict={view.selectedDistrict}
+                  onSelectDistrict={(key, lat, lon, nameEn, nameBn) => {
+                    if (view.mode === "replay_2022") {
+                      setView((prev) => ({ ...prev, selectedDistrict: key }));
+                    } else if (lat !== undefined && lon !== undefined) {
+                      loadPlace(lat, lon, nameEn, nameBn, key);
+                    } else {
+                      setView((prev) => ({
+                        ...prev,
+                        selectedDistrict: key,
+                        liveDistrict: key,
+                      }));
+                    }
+                  }}
+                  shelters={shelters}
+                  reports={reports}
+                />
+              </MotionCard>
+              <MotionCard delay={0.1}>
+                <HydrographChart
+                  points={effectivePkg.hydrograph}
+                  riverName={effectivePkg.location.river_name}
+                  upstreamName={effectivePkg.location.upstream_name}
+                  hydrologyMode={effectivePkg.flood.hydrology_mode}
+                  calibrationBadge={
+                    lang === "bn"
+                      ? effectivePkg.flood.calibration_badge_bn
+                      : effectivePkg.flood.calibration_badge_en
                   }
-                }}
-                shelters={shelters}
-                reports={reports}
-              />
-              <HydrographChart
-                points={effectivePkg.hydrograph}
-                riverName={effectivePkg.location.river_name}
-                upstreamName={effectivePkg.location.upstream_name}
-                hydrologyMode={effectivePkg.flood.hydrology_mode}
-                calibrationBadge={
-                  lang === "bn"
-                    ? effectivePkg.flood.calibration_badge_bn
-                    : effectivePkg.flood.calibration_badge_en
-                }
-              />
-              <CrowdsourcedFeed
-                reports={reports}
-                districts={effectiveDistricts}
-                selectedDistrict={view.selectedDistrict}
-                selectedLabel={activePlaceLabel}
-                onRefreshReports={refreshReports}
-              />
+                />
+              </MotionCard>
+              <MotionCard delay={0.16}>
+                <CrowdsourcedFeed
+                  reports={reports}
+                  districts={effectiveDistricts}
+                  selectedDistrict={view.selectedDistrict}
+                  selectedLabel={activePlaceLabel}
+                  onRefreshReports={refreshReports}
+                />
+              </MotionCard>
             </div>
           </div>
         ) : (
@@ -1022,13 +1058,16 @@ export default function FloodSenseApp() {
         </div>
       </footer>
 
-      {showBenchmark && activePayload && (
-        <BenchmarkModal
-          metrics={activePayload.model_metrics}
-          importances={activePayload.feature_importances}
-          onClose={() => setShowBenchmark(false)}
-        />
-      )}
-    </div>
+      <AnimatePresence>
+        {showBenchmark && activePayload && (
+          <BenchmarkModal
+            metrics={activePayload.model_metrics}
+            importances={activePayload.feature_importances}
+            onClose={() => setShowBenchmark(false)}
+          />
+        )}
+      </AnimatePresence>
+      </div>
+    </MotionConfig>
   );
 }

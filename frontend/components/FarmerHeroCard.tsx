@@ -15,6 +15,17 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  AnimatedNumber,
+  CRAFT_EASE,
+  LiquidFloodGauge,
+  LivePulseBeacon,
+  playAlertChime,
+  SPRING_SNAPPY,
+  VoiceEqualizer,
+  WeatherParticles,
+} from "@/components/MotionPrimitives";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { LEVEL_BN, toBnDigits } from "@/lib/i18n";
 import type { LocationPackage } from "@/lib/types";
@@ -183,6 +194,7 @@ export default function FarmerHeroCard({
         : `${location.district_name_en}, flood risk ${Math.round(flood.probability * 100)} percent. ${verdict}${shelterPhrase}`;
 
     window.speechSynthesis.cancel();
+    playAlertChime(flood.level);
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = lang === "bn" ? "bn-BD" : "en-US";
     utter.rate = 0.96;
@@ -192,16 +204,40 @@ export default function FarmerHeroCard({
     window.speechSynthesis.speak(utter);
   }
 
+  const ambientGlow =
+    flood.level === "High"
+      ? "radial-gradient(circle at 85% 15%, rgba(229, 72, 77, 0.14), transparent 55%)"
+      : flood.level === "Medium"
+      ? "radial-gradient(circle at 85% 15%, rgba(229, 160, 0, 0.12), transparent 55%)"
+      : "radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.10), transparent 55%)";
+
+  const pulseColor =
+    flood.level === "High"
+      ? "var(--risk-high)"
+      : flood.level === "Medium"
+      ? "var(--risk-medium)"
+      : "var(--risk-low)";
+
   return (
     <div
-      className={`rounded-2xl surface-card p-5 sm:p-6 space-y-5 transition-opacity duration-200 ease-craft ${
+      className={`relative overflow-hidden rounded-2xl surface-card surface-card-interactive p-5 sm:p-6 space-y-5 transition-opacity duration-200 ease-craft ${
         isSimulated ? "border-[var(--risk-medium)]/50" : ""
-      } ${isUpdating ? "opacity-70" : "opacity-100"}`}
+      } ${isUpdating ? "opacity-75" : "opacity-100"}`}
     >
+      {/* Subtle ambient risk-reactive glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 transition-all duration-700"
+        style={{ background: ambientGlow }}
+      />
+      <WeatherParticles kind={current.weather_kind} />
+
       {/* Location & Flood Status Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="relative flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
-          <span className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${levelDot}`} />
+          <span className="mt-1.5">
+            <LivePulseBeacon colorVar={pulseColor} active={flood.level !== "Low" || !isReplay} />
+          </span>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <h1 className="text-[18px] font-medium text-[var(--text-primary)]">
@@ -247,7 +283,7 @@ export default function FarmerHeroCard({
             data-testid="hero-risk-badge"
             className={`text-[12px] font-medium px-2.5 py-1 rounded-[6px] border num-tabular transition-colors ${riskBadgeStyle}`}
           >
-            {levelLabel} {t.riskSuffix} · {fmt(Math.round(flood.probability * 100))}%
+            {levelLabel} {t.riskSuffix} · <AnimatedNumber value={Math.round(flood.probability * 100)} suffix="%" />
           </span>
           {!isReplay && (
             <button
@@ -275,11 +311,18 @@ export default function FarmerHeroCard({
       </div>
 
       {/* Collapsible What-If Monsoon Simulator */}
-      {showSimulator && !isReplay && (
-        <div
-          data-testid="whatif-panel"
-          className="rounded-xl bg-[var(--bg-page)] border border-[var(--border-hairline)] p-4 space-y-3"
-        >
+      <AnimatePresence initial={false}>
+        {showSimulator && !isReplay && (
+          <motion.div
+            key="whatif-panel"
+            data-testid="whatif-panel"
+            initial={{ opacity: 0, height: 0, y: -6 }}
+            animate={{ opacity: 1, height: "auto", y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -6 }}
+            transition={{ duration: 0.28, ease: CRAFT_EASE }}
+            className="relative overflow-hidden rounded-xl bg-[var(--bg-page)] border border-[var(--border-hairline)]"
+          >
+            <div className="p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5">
               <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
@@ -346,24 +389,29 @@ export default function FarmerHeroCard({
             </div>
             <span className="text-[var(--text-muted)]">0 – 300 mm</span>
           </div>
-        </div>
-      )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main Weather + Flood Hero + Voice Alert Button */}
-      <div className="space-y-3">
-        <div className="flex items-baseline gap-4">
-          <span className="text-[48px] leading-none font-medium num-tabular text-[var(--text-primary)]">
-            {fmt(current.temp_c, 0)}°
-          </span>
-          <div>
-            <div className="text-[16px] font-medium text-[var(--text-primary)]">
-              {lang === "bn" ? current.weather_bn : current.weather_en}
-            </div>
-            <div className="text-[13px] text-[var(--text-secondary)] num-tabular">
-              {t.feelsLike} {fmt(current.feels_like_c, 0)}° · {t.highLow}{" "}
-              {fmt(current.temp_max_c, 0)}° / {fmt(current.temp_min_c, 0)}°
+      <div className="relative space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-baseline gap-4">
+            <span className="text-[48px] leading-none font-medium num-tabular text-[var(--text-primary)]">
+              <AnimatedNumber value={current.temp_c} suffix="°" />
+            </span>
+            <div>
+              <div className="text-[16px] font-medium text-[var(--text-primary)]">
+                {lang === "bn" ? current.weather_bn : current.weather_en}
+              </div>
+              <div className="text-[13px] text-[var(--text-secondary)] num-tabular">
+                {t.feelsLike} <AnimatedNumber value={current.feels_like_c} suffix="°" /> · {t.highLow}{" "}
+                {fmt(current.temp_max_c, 0)}° / {fmt(current.temp_min_c, 0)}°
+              </div>
             </div>
           </div>
+          <LiquidFloodGauge probability={flood.probability} level={flood.level} />
         </div>
 
         <div className="flex items-start justify-between gap-3 pt-0.5">
@@ -382,7 +430,10 @@ export default function FarmerHeroCard({
             }`}
           >
             {speaking ? (
-              <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <>
+                <VoiceEqualizer />
+                <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </>
             ) : (
               <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} />
             )}
@@ -392,30 +443,44 @@ export default function FarmerHeroCard({
       </div>
 
       {/* 24h Hourly / 7-Day Strip */}
-      <div className="pt-5 border-t border-[var(--border-hairline)] space-y-3">
+      <div className="relative pt-5 border-t border-[var(--border-hairline)] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center p-0.5 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px]">
             <button
               type="button"
               onClick={() => setStripMode("hourly")}
-              className={`h-7 px-3 rounded-[6px] font-medium transition-colors ${
+              className={`relative h-7 px-3 rounded-[6px] font-medium transition-colors ${
                 stripMode === "hourly"
-                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-hairline)]"
+                  ? "text-[var(--text-primary)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
               }`}
             >
-              {t.hourlyTab}
+              {stripMode === "hourly" && (
+                <motion.span
+                  layoutId="hero-strip-tab"
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-0 rounded-[6px] bg-[var(--bg-card)] border border-[var(--border-hairline)] shadow-xs"
+                />
+              )}
+              <span className="relative z-10">{t.hourlyTab}</span>
             </button>
             <button
               type="button"
               onClick={() => setStripMode("daily")}
-              className={`h-7 px-3 rounded-[6px] font-medium transition-colors ${
+              className={`relative h-7 px-3 rounded-[6px] font-medium transition-colors ${
                 stripMode === "daily"
-                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-hairline)]"
+                  ? "text-[var(--text-primary)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
               }`}
             >
-              {t.dailyTab}
+              {stripMode === "daily" && (
+                <motion.span
+                  layoutId="hero-strip-tab"
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-0 rounded-[6px] bg-[var(--bg-card)] border border-[var(--border-hairline)] shadow-xs"
+                />
+              )}
+              <span className="relative z-10">{t.dailyTab}</span>
             </button>
           </div>
           <div className="flex items-center gap-2">

@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import { motion } from "motion/react";
+import { CRAFT_EASE } from "@/components/MotionPrimitives";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { toBnDigits } from "@/lib/i18n";
 import type { HydrographPoint } from "@/lib/types";
@@ -184,7 +186,14 @@ export default function HydrographChart({
           />
         )}
 
-        <path d={ensembleArea} fill="var(--accent)" opacity={0.16} />
+        <motion.path
+          key={`area-${riverName}-${points.length}`}
+          d={ensembleArea}
+          fill="var(--accent)"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 0.16 }}
+          transition={{ duration: 0.55, delay: 0.15, ease: CRAFT_EASE }}
+        />
 
         <line
           x1={padL}
@@ -209,7 +218,29 @@ export default function HydrographChart({
             : `${t.danger} ${danger >= 1000 ? `${fmt(danger / 1000, 1)}k` : fmt(Math.round(danger))} m³/s`}
         </text>
 
-        <path d={dischargePath} fill="none" stroke="var(--accent)" strokeWidth={1.85} />
+        {hoverIdx !== null && (
+          <line
+            x1={xFor(hoverIdx)}
+            x2={xFor(hoverIdx)}
+            y1={padT}
+            y2={padT + plotH}
+            stroke="var(--border-strong)"
+            strokeWidth={1}
+            strokeDasharray="2 2"
+          />
+        )}
+
+        <motion.path
+          key={`line-${riverName}-${points.length}`}
+          d={dischargePath}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth={2}
+          strokeLinecap="round"
+          initial={{ pathLength: 0, opacity: 0.4 }}
+          animate={{ pathLength: 1, opacity: 1 }}
+          transition={{ duration: 0.85, ease: CRAFT_EASE }}
+        />
 
         {points.map((p, i) => {
           const x = xFor(i);
