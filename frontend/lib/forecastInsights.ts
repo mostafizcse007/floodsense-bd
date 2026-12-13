@@ -1,4 +1,5 @@
 import type { CommunityReport, DistrictCard, LocationPackage, RiskLevel } from "@/lib/types";
+import { toBnDigits } from "@/lib/i18n";
 
 export interface ProbabilityRange {
   lowProb: number;
@@ -48,9 +49,12 @@ export function computeProbabilityRange(probability: number): ProbabilityRange {
   return { lowProb, midProb: p, highProb, lowPct, midPct, highPct };
 }
 
-function severityFromNormalized(norm: number): RiskLevel {
-  if (norm >= 0.65) return "High";
-  if (norm >= 0.35) return "Medium";
+function severityFromNormalized(norm: number, overallLevel: RiskLevel): RiskLevel {
+  if (overallLevel === "Low") {
+    return norm >= 0.9 ? "Medium" : "Low";
+  }
+  if (norm >= 0.75) return "High";
+  if (norm >= 0.4) return "Medium";
   return "Low";
 }
 
@@ -78,28 +82,28 @@ export function computeExplainabilityFactors(pkg: LocationPackage): Explainabili
       labelBn: "উজানের বৃষ্টি (২৪ ঘণ্টা)",
       labelEn: "Upstream rainfall (24h)",
       score: upNorm * 1.15,
-      severity: severityFromNormalized(upNorm),
+      severity: severityFromNormalized(upNorm, flood.level),
     },
     {
       id: "river_discharge",
       labelBn: "নদীর প্রবাহ ও প্রবণতা",
       labelEn: "River discharge trend",
       score: dischargeNorm * 1.2,
-      severity: severityFromNormalized(dischargeNorm),
+      severity: severityFromNormalized(dischargeNorm, flood.level),
     },
     {
       id: "local_rain",
       labelBn: "স্থানীয় বৃষ্টি ও ৪৮ ঘণ্টার পূর্বাভাস",
       labelEn: "Local rainfall & 48h forecast",
       score: localNorm,
-      severity: severityFromNormalized(localNorm),
+      severity: severityFromNormalized(localNorm, flood.level),
     },
     {
       id: "soil_saturation",
       labelBn: "মাটির আর্দ্রতা ও নিষ্কাশন চাপ",
       labelEn: "Soil & drainage saturation",
       score: soilNorm * 0.8,
-      severity: severityFromNormalized(soilNorm),
+      severity: severityFromNormalized(soilNorm * 0.85, flood.level),
     },
   ];
 
@@ -124,8 +128,8 @@ export function computeExplainabilityFactors(pkg: LocationPackage): Explainabili
   const second = factors[1];
   const summaryBn =
     flood.level === "Low"
-      ? `ঝুঁকি কম — বর্তমানে সবচেয়ে বড় প্রভাবক ${top.labelBn} (${top.pct}%)`
-      : `আজকের ঝুঁকি মূলত ${top.labelBn} (${top.pct}%) ও ${second.labelBn} (${second.pct}%)-এর কারণে`;
+      ? `ঝুঁকি কম — বর্তমানে সবচেয়ে বড় প্রভাবক ${top.labelBn} (${toBnDigits(top.pct)}%)`
+      : `আজকের ঝুঁকি মূলত ${top.labelBn} (${toBnDigits(top.pct)}%) ও ${second.labelBn} (${toBnDigits(second.pct)}%)-এর কারণে`;
   const summaryEn =
     flood.level === "Low"
       ? `Risk is low — primary signal is ${top.labelEn.toLowerCase()} (${top.pct}%)`

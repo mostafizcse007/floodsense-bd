@@ -11,8 +11,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -20,9 +18,7 @@ import {
   CircularRiskGauge,
   CRAFT_EASE,
   LivePulseBeacon,
-  playAlertChime,
   SafeMicroCelebration,
-  VoiceEqualizer,
   WeatherParticles,
 } from "@/components/MotionPrimitives";
 import { usePrefs } from "@/components/PreferencesProvider";
@@ -30,7 +26,7 @@ import {
   computeExplainabilityFactors,
   computeProbabilityRange,
 } from "@/lib/forecastInsights";
-import { LEVEL_BN, toBnDigits } from "@/lib/i18n";
+import { LEVEL_BN } from "@/lib/i18n";
 import type { LocationPackage } from "@/lib/types";
 
 interface FarmerHeroCardProps {
@@ -71,7 +67,6 @@ export default function FarmerHeroCard({
   const shouldReduceMotion = useReducedMotion();
   const [showSimulator, setShowSimulator] = useState(false);
   const [showExplainability, setShowExplainability] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
   const [nowTs, setNowTs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -80,15 +75,7 @@ export default function FarmerHeroCard({
     return () => window.clearInterval(id);
   }, [lastUpdatedAt]);
 
-  useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
-
-  const { location, current, flood, advisories, shelters } = pkg;
+  const { location, current, flood, advisories } = pkg;
 
   const fallbackVerdict =
     flood.level === "High"
@@ -122,35 +109,6 @@ export default function FarmerHeroCard({
   } else if (lastUpdatedAt) {
     const mins = Math.max(0, Math.floor((nowTs - lastUpdatedAt) / 60_000));
     freshnessText = mins < 1 ? t.updatedJustNow : t.updatedMinsAgo(mins);
-  }
-
-  function toggleVoiceAlert() {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    if (speaking) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-      return;
-    }
-    const topShelter = shelters[0];
-    const shelterPhrase = topShelter
-      ? lang === "bn"
-        ? ` নিকটস্থ আশ্রয়কেন্দ্র ${topShelter.name_bn}।`
-        : ` Nearest shelter: ${topShelter.name_en}.`
-      : "";
-    const text =
-      lang === "bn"
-        ? `${location.district_name_bn}, বন্যার ঝুঁকি ${toBnDigits(Math.round(flood.probability * 100))} শতাংশ। ${verdict}${shelterPhrase}`
-        : `${location.district_name_en}, flood risk ${Math.round(flood.probability * 100)} percent. ${verdict}${shelterPhrase}`;
-
-    window.speechSynthesis.cancel();
-    playAlertChime(flood.level);
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = lang === "bn" ? "bn-BD" : "en-US";
-    utter.rate = 0.96;
-    utter.onend = () => setSpeaking(false);
-    utter.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    window.speechSynthesis.speak(utter);
   }
 
   const heroTint =
@@ -375,15 +333,15 @@ export default function FarmerHeroCard({
       <div className="relative space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-6">
           <div className="flex items-center gap-5">
-            <span className="text-[56px] sm:text-[68px] leading-none font-bold tracking-tight num-tabular text-[var(--text-primary)]">
-              <AnimatedNumber value={current.temp_c} suffix="°" startFromZeroOnMount />
+            <span className="inline-block min-w-[2.6ch] text-[56px] sm:text-[68px] leading-none font-bold tracking-tight num-tabular text-[var(--text-primary)]">
+              <AnimatedNumber value={current.temp_c} suffix="°" />
             </span>
             <div className="space-y-1">
               <div className="text-[18px] sm:text-[20px] font-semibold text-[var(--text-primary)]">
                 {lang === "bn" ? current.weather_bn : current.weather_en}
               </div>
               <div className="text-[13.5px] text-[var(--text-secondary)] num-tabular">
-                {t.feelsLike} <AnimatedNumber value={current.feels_like_c} suffix="°" /> · {t.highLow}{" "}
+                {t.feelsLike} {fmt(current.feels_like_c, 0)}° · {t.highLow}{" "}
                 {fmt(current.temp_max_c, 0)}° / {fmt(current.temp_min_c, 0)}°
               </div>
               <div className="text-[12px] text-[var(--text-muted)] num-tabular">
@@ -405,7 +363,7 @@ export default function FarmerHeroCard({
               data-testid="toggle-explainability-btn"
               aria-expanded={showExplainability}
               onClick={() => setShowExplainability((v) => !v)}
-              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-card)]/85 hover:bg-[var(--bg-raised)] text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all"
+              className="inline-flex items-center gap-1.5 min-h-[36px] sm:h-8 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-card)]/90 hover:bg-[var(--bg-raised)] text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all cursor-pointer"
             >
               <span>{lang === "bn" ? "কেন এই পূর্বাভাস?" : "Why this forecast?"}</span>
               <ChevronDown
@@ -536,28 +494,6 @@ export default function FarmerHeroCard({
               </div>
             </div>
           </div>
-
-          <button
-            type="button"
-            data-testid="voice-alert-btn"
-            onClick={toggleVoiceAlert}
-            aria-label={speaking ? t.stopListening : t.listenAlert}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[12px] font-semibold shrink-0 active:scale-95 transition-all ${
-              speaking
-                ? "bg-[var(--accent)]/18 border-[var(--accent)]/60 text-[var(--accent)]"
-                : "bg-[var(--bg-card)]/85 hover:bg-[var(--bg-raised)] border-[var(--border-hairline)] text-[var(--text-primary)]"
-            }`}
-          >
-            {speaking ? (
-              <>
-                <VoiceEqualizer />
-                <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} />
-              </>
-            ) : (
-              <Volume2 className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-            )}
-            <span>{speaking ? t.stopListening : t.listenAlert}</span>
-          </button>
         </motion.div>
       </div>
 

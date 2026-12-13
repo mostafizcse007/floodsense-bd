@@ -1086,7 +1086,7 @@ export default function BangladeshMap({
           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
             riskLayers.High
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-45 hover:opacity-75"
+              : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
           }`}
         >
           <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--map-high)]" /> {t.riskHigh}
@@ -1098,7 +1098,7 @@ export default function BangladeshMap({
           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
             riskLayers.Medium
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-45 hover:opacity-75"
+              : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
           }`}
         >
           <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--map-medium)]" /> {t.riskMedium}
@@ -1110,7 +1110,7 @@ export default function BangladeshMap({
           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
             riskLayers.Low
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-45 hover:opacity-75"
+              : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
           }`}
         >
           <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--map-low)]" /> {t.riskLow}
@@ -1122,7 +1122,7 @@ export default function BangladeshMap({
           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
             showUpstream || showDem
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-45 hover:opacity-75"
+              : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
           }`}
         >
           <span className="w-2 h-2 rounded-full bg-[var(--accent)]" /> {upstreamLegendLabel}
@@ -1135,7 +1135,7 @@ export default function BangladeshMap({
           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
             showShelters
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-55 hover:opacity-85"
+              : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
           }`}
         >
           <svg width="11" height="11" viewBox="-5.5 -5.5 11 11" aria-hidden="true">
@@ -1156,7 +1156,7 @@ export default function BangladeshMap({
           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
             showReports
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-55 hover:opacity-85"
+              : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
           }`}
         >
           <span className="w-2.5 h-2.5 rounded-full bg-[var(--risk-medium)] border border-[var(--bg-card)]" />

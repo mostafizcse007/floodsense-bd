@@ -13,6 +13,23 @@ const LottiePlayer = dynamic<LottieProps>(
 );
 
 const lottieCache = new Map<string, object>();
+const pendingFetches = new Map<string, Promise<object | null>>();
+
+function fetchLottieJson(key: string): Promise<object | null> {
+  if (lottieCache.has(key)) return Promise.resolve(lottieCache.get(key)!);
+  const existing = pendingFetches.get(key);
+  if (existing) return existing;
+  const req = fetch(`/lottie/${key}.json`)
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      if (data) lottieCache.set(key, data);
+      return data as object | null;
+    })
+    .catch(() => null)
+    .finally(() => pendingFetches.delete(key));
+  pendingFetches.set(key, req);
+  return req;
+}
 
 function resolveLottieKey(kind: string): "sun" | "rain" | "cloud" | "fog" | "storm" {
   const k = kind.toLowerCase();
@@ -43,29 +60,77 @@ export default function LottieWeatherIcon({
   const key = resolveLottieKey(kind);
   const [animData, setAnimData] = useState<object | null>(() => lottieCache.get(key) ?? null);
   const resolvedData = lottieCache.get(key) ?? animData;
+  const hostRef = React.useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     if (shouldReduceMotion || lottieCache.has(key)) return;
     let cancelled = false;
-    fetch(`/lottie/${key}.json`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && !cancelled) {
-          lottieCache.set(key, data);
-          setAnimData(data);
-        }
-      })
-      .catch(() => {
-        // Fallback to Lucide SVG icon silently
-      });
+    let timerId: number | null = null;
+    let idleId: number | null = null;
+
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    const startFetch = () => {
+      const load = () => {
+        fetchLottieJson(key).then((data) => {
+          if (data && !cancelled) setAnimData(data);
+        });
+      };
+      if (typeof w.requestIdleCallback === "function") {
+        idleId = w.requestIdleCallback(load, { timeout: 1800 });
+      } else {
+        timerId = window.setTimeout(load, 1400);
+      }
+    };
+
+    const el = hostRef.current;
+    if (el && typeof IntersectionObserver !== "undefined") {
+      let triggered = false;
+      const fireOnce = () => {
+        if (triggered) return;
+        triggered = true;
+        obs.disconnect();
+        window.removeEventListener("pointerdown", onInteract);
+        window.removeEventListener("scroll", onInteract);
+        startFetch();
+      };
+      const onInteract = () => fireOnce();
+      const obs = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            window.addEventListener("pointerdown", onInteract, { once: true, passive: true });
+            window.addEventListener("scroll", onInteract, { once: true, passive: true });
+            timerId = window.setTimeout(fireOnce, 1800);
+          }
+        },
+        { rootMargin: "120px" }
+      );
+      obs.observe(el);
+      return () => {
+        cancelled = true;
+        obs.disconnect();
+        window.removeEventListener("pointerdown", onInteract);
+        window.removeEventListener("scroll", onInteract);
+        if (idleId !== null) w.cancelIdleCallback?.(idleId);
+        if (timerId !== null) window.clearTimeout(timerId);
+      };
+    }
+
+    startFetch();
     return () => {
       cancelled = true;
+      if (idleId !== null) w.cancelIdleCallback?.(idleId);
+      if (timerId !== null) window.clearTimeout(timerId);
     };
   }, [key, shouldReduceMotion]);
 
   if (shouldReduceMotion || !resolvedData) {
     return (
       <span
+        ref={hostRef}
         className="inline-flex items-center justify-center"
         style={{ width: size, height: size }}
         aria-hidden="true"
@@ -77,6 +142,7 @@ export default function LottieWeatherIcon({
 
   return (
     <span
+      ref={hostRef}
       className="inline-flex items-center justify-center"
       style={{ width: size, height: size }}
       aria-hidden="true"

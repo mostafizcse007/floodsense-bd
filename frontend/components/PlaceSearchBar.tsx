@@ -234,6 +234,7 @@ export default function PlaceSearchBar({
         type="button"
         onClick={onDetectGps}
         disabled={detectingGps}
+        aria-label={detectingGps ? t.detecting : t.detectMyPlace}
         className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] hover:border-[var(--accent)]/45 hover:shadow-[0_0_16px_rgba(56,189,248,0.2)] text-[12px] font-medium text-[var(--text-primary)] whitespace-nowrap"
       >
         {detectingGps ? (

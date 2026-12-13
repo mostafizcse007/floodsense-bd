@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root,
 [data-theme="dark"] {
@@ -43,11 +44,11 @@
   --border-strong: rgba(17, 24, 39, 0.16);
   --text-primary: #111827;
   --text-secondary: #4b5565;
-  --text-muted: #6b7487;
+  --text-muted: #525b6e;
   --accent: #0284c7;
   --btn-primary-bg: #111827;
   --btn-primary-fg: #ffffff;
-  --risk-high: #dc2626;
+  --risk-high: #b91c1c;
   --risk-medium: #d97706;
   --risk-low: #16a34a;
   --map-bg: #edf1f7;

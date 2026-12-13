@@ -92,9 +92,9 @@ export default function TelegramAlertCard({
             <Bell className="w-4.5 h-4.5" strokeWidth={2} />
           </span>
           <div>
-            <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
+            <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
               {lang === "bn" ? "টেলিগ্রাম বট সতর্কতা" : "Telegram bot alerts"}
-            </h3>
+            </h2>
             <p className="text-[11.5px] text-[var(--text-muted)]">
               {lang === "bn" ? "সরাসরি ফোনে আগাম সতর্কবার্তা" : "Instant flood & weather pings"}
             </p>

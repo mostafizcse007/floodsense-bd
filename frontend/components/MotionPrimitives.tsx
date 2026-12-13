@@ -269,9 +269,9 @@ export function CircularRiskGauge({
 
   return (
     <div
-      className="relative w-[124px] h-[124px] sm:w-[138px] sm:h-[138px] shrink-0 flex items-center justify-center"
+      className="relative w-[124px] h-[124px] sm:w-[138px] sm:h-[138px] rounded-full shrink-0 flex items-center justify-center"
       style={{
-        filter: `drop-shadow(0 0 14px ${glowColor})`,
+        boxShadow: `0 0 20px ${glowColor}`,
       }}
       aria-label={`${levelLabel || level} ${lowPct}-${highPct}%`}
     >
@@ -497,11 +497,16 @@ export function MotionCard({
   children,
   className = "",
   delay = 0,
+  immediate = false,
 }: {
   children: React.ReactNode;
   className?: string;
   delay?: number;
+  immediate?: boolean;
 }) {
+  if (immediate) {
+    return <div className={className}>{children}</div>;
+  }
   return (
     <motion.div
       initial={{ opacity: 0, y: 16, scale: 0.99 }}
@@ -573,58 +578,4 @@ export function WeatherParticles({ kind }: { kind: string }) {
   }
 
   return null;
-}
-
-/**
- * Animated 4-bar audio equalizer shown while voice advisory is speaking.
- */
-export function VoiceEqualizer() {
-  const bars = [
-    { heights: ["4px", "13px", "6px", "11px", "4px"], duration: 0.75 },
-    { heights: ["8px", "4px", "14px", "5px", "8px"], duration: 0.65 },
-    { heights: ["5px", "12px", "4px", "13px", "5px"], duration: 0.8 },
-    { heights: ["10px", "5px", "11px", "4px", "10px"], duration: 0.7 },
-  ];
-  return (
-    <span className="inline-flex items-end gap-[2px] h-3.5" aria-hidden="true">
-      {bars.map((b, i) => (
-        <motion.span
-          key={i}
-          className="w-[2px] rounded-full bg-current"
-          animate={{ height: b.heights }}
-          transition={{ duration: b.duration, repeat: Infinity, ease: "easeInOut" }}
-        />
-      ))}
-    </span>
-  );
-}
-
-/**
- * Plays a gentle two-note Web Audio chime when starting a voice alert.
- */
-export function playAlertChime(level: string) {
-  if (typeof window === "undefined") return;
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    const freqs = level === "High" ? [587.33, 783.99] : [440, 554.37];
-
-    freqs.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now + idx * 0.09);
-      gain.gain.setValueAtTime(0.001, now + idx * 0.09);
-      gain.gain.exponentialRampToValueAtTime(0.06, now + idx * 0.09 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.18);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.09);
-      osc.stop(now + idx * 0.09 + 0.2);
-    });
-  } catch {
-    // Ignore audio context errors if blocked by browser autoplay policy
-  }
 }
