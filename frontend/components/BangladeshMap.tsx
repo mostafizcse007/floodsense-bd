@@ -2,7 +2,7 @@
 
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Box, CloudRain, Home, MapPin, RotateCcw, RotateCw, Waves, ZoomIn, ZoomOut } from "lucide-react";
+import { Box, CloudRain, Home, MapPin, Move, RotateCcw, RotateCw, Waves, ZoomIn, ZoomOut } from "lucide-react";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { LEVEL_BN } from "@/lib/i18n";
 import { BD_DISTRICT_INDEX } from "@/lib/searchIndex";
@@ -369,6 +369,7 @@ export default function BangladeshMap({
   const [rotateZ, setRotateZ] = useState(0);
   const [tiltX, setTiltX] = useState(0);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dragMode, setDragMode] = useState<"pan" | "orbit">("pan");
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef<{
     pointerId: number;
@@ -388,11 +389,42 @@ export default function BangladeshMap({
       if (next) {
         setTiltX(38);
         setRotateZ((rz) => (rz === 0 ? -8 : rz));
+        setDragMode((m) => (zoom > 1.01 ? m : "orbit"));
       } else {
         setTiltX(0);
         setRotateZ(0);
+        setDragMode("pan");
       }
       return next;
+    });
+  };
+
+  const handleZoomStep = (delta: number) => {
+    setZoom((prevZoom) => {
+      const nextZoom = Math.max(0.75, Math.min(2.6, Math.round((prevZoom + delta) * 100) / 100));
+      if (nextZoom === prevZoom) return prevZoom;
+
+      // Keep pan centered toward the selected district (e.g. Sylhet) when zooming in from default pan
+      if (nextZoom > 1.01 && prevZoom <= 1.01 && Math.abs(pan.x) < 2 && Math.abs(pan.y) < 2) {
+        const focusItem = byKey.get(selectedDistrict) ?? snapByKey.get(selectedDistrict);
+        const box = containerRef.current?.getBoundingClientRect();
+        if (focusItem && box) {
+          const [sx, sy] = project(focusItem.lon, focusItem.lat);
+          const normDx = (SVG_W / 2 - sx) / SVG_W;
+          const normDy = (SVG_H / 2 - sy) / SVG_H;
+          const maxPan = 280 * nextZoom;
+          setPan({
+            x: Math.max(-maxPan, Math.min(maxPan, normDx * box.width * (nextZoom - 0.65))),
+            y: Math.max(-maxPan, Math.min(maxPan, normDy * box.height * (nextZoom - 0.65))),
+          });
+        }
+      } else if (nextZoom <= 1.01) {
+        setPan({ x: 0, y: 0 });
+      }
+      if (nextZoom > 1.01) {
+        setDragMode("pan");
+      }
+      return nextZoom;
     });
   };
 
@@ -401,6 +433,7 @@ export default function BangladeshMap({
     setPan({ x: 0, y: 0 });
     setTiltX(is3D ? 38 : 0);
     setRotateZ(is3D ? -8 : 0);
+    setDragMode(is3D ? "orbit" : "pan");
   };
 
   const isCameraModified =
@@ -568,12 +601,16 @@ export default function BangladeshMap({
         ref={containerRef}
         onMouseLeave={() => {
           setHovered(null);
-          dragRef.current = null;
-          setIsDragging(false);
+          if (!dragRef.current) setIsDragging(false);
         }}
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest("[data-map-control]")) return;
           if (!is3D && zoom <= 1.01) return;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore synthetic events without pointer capture
+          }
           dragRef.current = {
             pointerId: e.pointerId,
             startX: e.clientX,
@@ -595,18 +632,24 @@ export default function BangladeshMap({
             st.moved = true;
             suppressClickRef.current = true;
           }
-          if (is3D && !e.shiftKey) {
+          const useOrbit = is3D && dragMode === "orbit" && !e.shiftKey;
+          if (useOrbit) {
             setRotateZ(Math.max(-180, Math.min(180, st.origRotateZ + dx * 0.45)));
             setTiltX(Math.max(0, Math.min(60, st.origTiltX - dy * 0.35)));
           } else {
-            const maxPan = 180 * zoom;
+            const maxPan = 280 * zoom;
             setPan({
               x: Math.max(-maxPan, Math.min(maxPan, st.origPanX + dx)),
               y: Math.max(-maxPan, Math.min(maxPan, st.origPanY + dy)),
             });
           }
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          try {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          } catch {
+            // Ignore if not captured
+          }
           if (dragRef.current?.moved) {
             window.setTimeout(() => {
               suppressClickRef.current = false;
@@ -628,7 +671,9 @@ export default function BangladeshMap({
         }}
         style={{ perspective: "1100px" }}
         className={`relative bg-[var(--map-bg)] min-h-[460px] flex items-center justify-center overflow-hidden ${
-          is3D || zoom > 1.01 ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""
+          is3D || zoom > 1.01
+            ? `touch-none ${isDragging ? "cursor-grabbing" : "cursor-grab"}`
+            : ""
         }`}
       >
         <motion.div
@@ -1194,24 +1239,24 @@ export default function BangladeshMap({
           )}
         </AnimatePresence>
 
-        {/* Floating Zoom, Rotate & Reset Controls */}
+        {/* Floating Zoom, Rotate, Pan & Fixed-Position Reset Controls */}
         <div
           data-map-control="true"
           data-testid="map-camera-controls"
-          className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-xl bg-[var(--bg-card)]/92 backdrop-blur-md border border-[var(--border-hairline)] shadow-md p-1"
+          className="absolute bottom-3 right-3 z-20 flex items-center gap-0.5 sm:gap-1 rounded-xl bg-[var(--bg-card)]/92 backdrop-blur-md border border-[var(--border-hairline)] shadow-md p-1"
         >
           <button
             type="button"
             data-testid="map-zoom-in"
             aria-label={lang === "bn" ? "জুম ইন" : "Zoom in"}
             title={lang === "bn" ? "জুম ইন" : "Zoom in"}
-            onClick={() => setZoom((z) => Math.min(2.6, Math.round((z + 0.25) * 100) / 100))}
+            onClick={() => handleZoomStep(0.25)}
             disabled={zoom >= 2.6}
-            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-40 active:scale-95 transition-all"
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-40 active:scale-95 transition-colors cursor-pointer"
           >
             <ZoomIn className="w-4 h-4" strokeWidth={1.75} />
           </button>
-          <span className="px-1 text-[11px] font-medium num-tabular text-[var(--text-secondary)] select-none min-w-[3.2ch] text-center">
+          <span className="px-1 text-[11px] font-medium num-tabular text-[var(--text-secondary)] select-none min-w-[3.8ch] text-center">
             {fmt(Math.round(zoom * 100))}%
           </span>
           <button
@@ -1219,9 +1264,9 @@ export default function BangladeshMap({
             data-testid="map-zoom-out"
             aria-label={lang === "bn" ? "জুম আউট" : "Zoom out"}
             title={lang === "bn" ? "জুম আউট" : "Zoom out"}
-            onClick={() => setZoom((z) => Math.max(0.75, Math.round((z - 0.25) * 100) / 100))}
+            onClick={() => handleZoomStep(-0.25)}
             disabled={zoom <= 0.75}
-            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-40 active:scale-95 transition-all"
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-40 active:scale-95 transition-colors cursor-pointer"
           >
             <ZoomOut className="w-4 h-4" strokeWidth={1.75} />
           </button>
@@ -1232,7 +1277,7 @@ export default function BangladeshMap({
             aria-label={lang === "bn" ? "বামে ঘোরান" : "Rotate left"}
             title={lang === "bn" ? "বামে ঘোরান" : "Rotate left"}
             onClick={() => setRotateZ((r) => Math.max(-180, r - 22.5))}
-            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] active:scale-95 transition-all"
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] active:scale-95 transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
           </button>
@@ -1242,25 +1287,47 @@ export default function BangladeshMap({
             aria-label={lang === "bn" ? "ডানে ঘোরান" : "Rotate right"}
             title={lang === "bn" ? "ডানে ঘোরান" : "Rotate right"}
             onClick={() => setRotateZ((r) => Math.min(180, r + 22.5))}
-            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] active:scale-95 transition-all"
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] active:scale-95 transition-colors cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" strokeWidth={1.75} />
           </button>
-          {isCameraModified && (
-            <>
-              <span className="w-px h-4 bg-[var(--border-hairline)] mx-0.5" aria-hidden="true" />
-              <button
-                type="button"
-                data-testid="map-camera-reset"
-                aria-label={lang === "bn" ? "মানচিত্র রিসেট" : "Reset map view"}
-                title={lang === "bn" ? "মানচিত্র রিসেট" : "Reset map view"}
-                onClick={resetCamera}
-                className="h-8 px-2 rounded-lg text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/12 active:scale-95 transition-all"
-              >
-                {lang === "bn" ? "রিসেট" : "Reset"}
-              </button>
-            </>
+          {is3D && (
+            <button
+              type="button"
+              data-testid="map-drag-mode"
+              aria-pressed={dragMode === "pan"}
+              aria-label={lang === "bn" ? "টেনে সরান / ঘোরান" : "Toggle drag pan or orbit"}
+              title={
+                dragMode === "pan"
+                  ? lang === "bn"
+                    ? "টেনে সরান (Pan)"
+                    : "Drag to pan"
+                  : lang === "bn"
+                  ? "টেনে ঘোরান (Orbit)"
+                  : "Drag to orbit 3D"
+              }
+              onClick={() => setDragMode((m) => (m === "pan" ? "orbit" : "pan"))}
+              className={`w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer ${
+                dragMode === "pan"
+                  ? "bg-[var(--accent)]/15 text-[var(--accent)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)]"
+              }`}
+            >
+              <Move className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </button>
           )}
+          <span className="w-px h-4 bg-[var(--border-hairline)] mx-0.5" aria-hidden="true" />
+          <button
+            type="button"
+            data-testid="map-camera-reset"
+            aria-label={lang === "bn" ? "মানচিত্র রিসেট" : "Reset map view"}
+            title={lang === "bn" ? "মানচিত্র রিসেট" : "Reset map view"}
+            onClick={resetCamera}
+            disabled={!isCameraModified}
+            className="h-8 px-2 rounded-lg text-[11px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/12 disabled:text-[var(--text-muted)] disabled:opacity-40 active:scale-95 transition-colors cursor-pointer disabled:cursor-default"
+          >
+            {lang === "bn" ? "রিসেট" : "Reset"}
+          </button>
         </div>
       </div>
 
