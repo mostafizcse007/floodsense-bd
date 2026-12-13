@@ -489,6 +489,7 @@ export default function BangladeshMap({
             <button
               key={item.id}
               type="button"
+              aria-pressed={item.active}
               onClick={item.toggle}
               className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[12px] font-medium transition-colors ease-craft duration-150 ${
                 item.active
@@ -718,18 +719,28 @@ export default function BangladeshMap({
           {showDem &&
             demGrid?.points.map((pt, idx) => {
               const card = byKey.get(pt.district);
-              if (!card || card.probability < 0.25) return null;
-              if (pt.vulnerability < 1.0 - card.probability * 1.05) return null;
+              const prob = card?.probability ?? 0;
+              const isElevated = prob >= 0.25;
+              if (isElevated) {
+                if (pt.vulnerability < 1.0 - prob * 1.05) return null;
+              } else if (pt.vulnerability < 0.55) {
+                return null;
+              }
               const [px, py] = project(pt.lon, pt.lat);
-              const radius = 2.2 + pt.vulnerability * card.probability * 3.2;
+              const radius = isElevated
+                ? 2.2 + pt.vulnerability * prob * 3.2
+                : 2.0 + pt.vulnerability * 1.7;
               return (
                 <circle
                   key={`dem-${pt.district}-${idx}`}
                   cx={px}
                   cy={py}
                   r={radius}
-                  fill="var(--accent)"
-                  fillOpacity={card.level === "High" ? 0.5 : 0.32}
+                  fill={isElevated ? "var(--accent)" : "#0284c7"}
+                  fillOpacity={isElevated ? (card?.level === "High" ? 0.52 : 0.36) : 0.34}
+                  stroke="var(--bg-card)"
+                  strokeOpacity={0.45}
+                  strokeWidth={0.5}
                   className="pointer-events-none"
                 />
               );
