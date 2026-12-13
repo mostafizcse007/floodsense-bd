@@ -54,6 +54,8 @@ const REGIONAL_ANCHOR_RANK = new Map<string, number>(
   REGIONAL_ANCHOR_KEYS.map((key, idx) => [key, idx])
 );
 
+const BD_INDEX_BY_KEY = new Map(BD_DISTRICT_INDEX.map((d) => [d.key, d]));
+
 const DISPLAY_NAME_EN_OVERRIDE: Record<string, string> = {
   chittagong: "Chattogram",
   barisal: "Barishal",
@@ -604,13 +606,9 @@ export default function BangladeshMap({
           if (!dragRef.current) setIsDragging(false);
         }}
         onPointerDown={(e) => {
+          suppressClickRef.current = false;
           if ((e.target as HTMLElement).closest("[data-map-control]")) return;
           if (!is3D && zoom <= 1.01) return;
-          try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-          } catch {
-            // Ignore synthetic events without pointer capture
-          }
           dragRef.current = {
             pointerId: e.pointerId,
             startX: e.clientX,
@@ -621,16 +619,22 @@ export default function BangladeshMap({
             origPanY: pan.y,
             moved: false,
           };
-          setIsDragging(true);
         }}
         onPointerMove={(e) => {
           const st = dragRef.current;
           if (!st) return;
           const dx = e.clientX - st.startX;
           const dy = e.clientY - st.startY;
-          if (Math.hypot(dx, dy) > 4) {
+          if (!st.moved) {
+            if (Math.hypot(dx, dy) <= 6) return;
             st.moved = true;
             suppressClickRef.current = true;
+            setIsDragging(true);
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Ignore synthetic events without pointer capture
+            }
           }
           const useOrbit = is3D && dragMode === "orbit" && !e.shiftKey;
           if (useOrbit) {
@@ -645,12 +649,12 @@ export default function BangladeshMap({
           }
         }}
         onPointerUp={(e) => {
-          try {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          } catch {
-            // Ignore if not captured
-          }
           if (dragRef.current?.moved) {
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+              // Ignore if not captured
+            }
             window.setTimeout(() => {
               suppressClickRef.current = false;
             }, 60);
@@ -763,7 +767,8 @@ export default function BangladeshMap({
                   ? (card?.name_bn || snap?.name_bn || p.nameBn)!
                   : resolveDisplayNameEn(p.key, p.name);
 
-              const clickable = Boolean(p.key && (card || snap));
+              const fallbackEntry = p.key ? BD_INDEX_BY_KEY.get(p.key) : undefined;
+              const clickable = Boolean(p.key && (card || snap || fallbackEntry));
               const isLayerVisible =
                 !effLevel ||
                 (effLevel === "High"
@@ -803,10 +808,19 @@ export default function BangladeshMap({
                     isElevated ? "district-risk-pulse" : ""
                   }`}
                   onClick={() => {
-                    if (p.key && snap) {
+                    if (!p.key) return;
+                    if (snap) {
                       onSelectDistrict(p.key, snap.lat, snap.lon, snap.name_en, snap.name_bn);
-                    } else if (p.key && card) {
+                    } else if (card) {
                       onSelectDistrict(p.key, card.lat, card.lon, card.name_en, card.name_bn);
+                    } else if (fallbackEntry) {
+                      onSelectDistrict(
+                        p.key,
+                        fallbackEntry.lat,
+                        fallbackEntry.lon,
+                        fallbackEntry.name_en,
+                        fallbackEntry.name_bn
+                      );
                     }
                   }}
                   onMouseMove={(e) => {
