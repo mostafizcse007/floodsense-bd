@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Noto_Sans_Bengali } from "next/font/google";
+import { Geist_Mono, Hind_Siliguri, Noto_Sans_Bengali, Plus_Jakarta_Sans } from "next/font/google";
 import { PreferencesProvider } from "@/components/PreferencesProvider";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-display",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["500", "600", "700"],
+});
+
+const hindSiliguri = Hind_Siliguri({
+  variable: "--font-bn-display",
+  subsets: ["bengali", "latin"],
+  weight: ["500", "600", "700"],
 });
 
 const geistMono = Geist_Mono({
@@ -18,7 +24,7 @@ const geistMono = Geist_Mono({
 const notoBengali = Noto_Sans_Bengali({
   variable: "--font-noto-bengali",
   subsets: ["bengali", "latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -40,7 +46,7 @@ export default function RootLayout({
     <html
       lang="bn"
       data-theme="light"
-      className={`${geistSans.variable} ${geistMono.variable} ${notoBengali.variable} h-full antialiased`}
+      className={`${plusJakarta.variable} ${hindSiliguri.variable} ${geistMono.variable} ${notoBengali.variable} h-full antialiased`}
     >
       <body className="min-h-full font-sans selection:bg-[var(--accent)]/20">
         <PreferencesProvider>{children}</PreferencesProvider>

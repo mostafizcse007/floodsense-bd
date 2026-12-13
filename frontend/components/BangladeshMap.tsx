@@ -365,6 +365,15 @@ export default function BangladeshMap({
   const [showShelters, setShowShelters] = useState(false);
   const [showReports, setShowReports] = useState(true);
   const [is3D, setIs3D] = useState(false);
+  const [riskLayers, setRiskLayers] = useState<{ High: boolean; Medium: boolean; Low: boolean }>({
+    High: true,
+    Medium: true,
+    Low: true,
+  });
+
+  const toggleRiskLayer = (lvl: "High" | "Medium" | "Low") => {
+    setRiskLayers((prev) => ({ ...prev, [lvl]: !prev[lvl] }));
+  };
 
   const activeHovered = hovered && hovered.mode === nationwideMode ? hovered : null;
 
@@ -599,29 +608,44 @@ export default function BangladeshMap({
                   : resolveDisplayNameEn(p.key, p.name);
 
               const clickable = Boolean(p.key && (card || snap));
+              const isLayerVisible =
+                !effLevel ||
+                (effLevel === "High"
+                  ? riskLayers.High
+                  : effLevel === "Medium"
+                  ? riskLayers.Medium
+                  : riskLayers.Low);
+              const isElevated = (effLevel === "High" || effLevel === "Medium") && isLayerVisible;
+              const baseOpacity = !isLayerVisible
+                ? 0.12
+                : effLevel
+                ? isSelected
+                  ? 0.94
+                  : isHovered
+                  ? 0.92
+                  : card
+                  ? 0.8
+                  : 0.66
+                : 0.85;
+
               return (
                 <path
                   key={`${nationwideMode ? "live" : "replay"}-${p.name}`}
                   d={p.d}
-                  fill={fill}
-                  fillOpacity={
-                    effLevel
-                      ? isSelected
-                        ? 0.94
-                        : isHovered
-                        ? 0.9
-                        : card
-                        ? 0.78
-                        : 0.64
-                      : 0.85
-                  }
+                  fill={isLayerVisible ? fill : "var(--map-land)"}
+                  fillOpacity={baseOpacity}
                   stroke={isSelected ? "var(--text-primary)" : "var(--map-stroke)"}
                   strokeWidth={isSelected ? 2 : 0.75}
-                  className={
-                    clickable
-                      ? "cursor-pointer transition-[fill-opacity] duration-150 ease-craft"
-                      : ""
-                  }
+                  style={{
+                    transition:
+                      "fill 450ms cubic-bezier(0.22, 1, 0.36, 1), fill-opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    transformBox: "fill-box",
+                    transformOrigin: "center",
+                    transform: isHovered ? "scale(1.012)" : "scale(1)",
+                  }}
+                  className={`${clickable ? "cursor-pointer" : ""} ${
+                    isElevated ? "district-risk-pulse" : ""
+                  }`}
                   onClick={() => {
                     if (p.key && snap) {
                       onSelectDistrict(p.key, snap.lat, snap.lon, snap.name_en, snap.name_bn);
@@ -746,50 +770,72 @@ export default function BangladeshMap({
             })}
 
           {/* Safe Shelters Layer */}
-          {showShelters &&
-            shelters.map((s) => {
-              const [sx, sy] = project(s.lon, s.lat);
-              return (
-                <g
-                  key={s.id}
-                  transform={`translate(${sx.toFixed(1)}, ${sy.toFixed(1)})`}
-                  className="cursor-pointer"
-                  onClick={() => onSelectDistrict(s.district)}
-                >
-                  <polygon
-                    points="0,-4.8 4.4,3.6 -4.4,3.6"
-                    fill="var(--risk-low)"
-                    stroke="var(--bg-card)"
-                    strokeWidth={1.2}
-                    strokeLinejoin="round"
-                  />
-                </g>
-              );
-            })}
+          <AnimatePresence>
+            {showShelters && (
+              <motion.g
+                key="layer-shelters"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22 }}
+              >
+                {shelters.map((s) => {
+                  const [sx, sy] = project(s.lon, s.lat);
+                  return (
+                    <g
+                      key={s.id}
+                      transform={`translate(${sx.toFixed(1)}, ${sy.toFixed(1)})`}
+                      className="cursor-pointer"
+                      onClick={() => onSelectDistrict(s.district)}
+                    >
+                      <polygon
+                        points="0,-4.8 4.4,3.6 -4.4,3.6"
+                        fill="var(--risk-low)"
+                        stroke="var(--bg-card)"
+                        strokeWidth={1.2}
+                        strokeLinejoin="round"
+                      />
+                    </g>
+                  );
+                })}
+              </motion.g>
+            )}
+          </AnimatePresence>
 
           {/* Field Reports Layer */}
-          {showReports &&
-            reports.map((rep) => {
-              const [rx, ry] = project(rep.lon, rep.lat);
-              const color =
-                rep.status === "safe"
-                  ? "var(--risk-low)"
-                  : rep.status === "embankment_risk" || rep.status === "shelter_needed"
-                  ? "var(--risk-high)"
-                  : rep.status === "heavy_rain"
-                  ? "var(--accent)"
-                  : "var(--risk-medium)";
-              return (
-                <g
-                  key={rep.id}
-                  transform={`translate(${rx.toFixed(1)}, ${ry.toFixed(1)})`}
-                  className="cursor-pointer"
-                  onClick={() => onSelectDistrict(rep.district)}
-                >
-                  <circle r={3.5} fill={color} stroke="var(--bg-card)" strokeWidth={1.1} />
-                </g>
-              );
-            })}
+          <AnimatePresence>
+            {showReports && (
+              <motion.g
+                key="layer-reports"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22 }}
+              >
+                {reports.map((rep) => {
+                  const [rx, ry] = project(rep.lon, rep.lat);
+                  const color =
+                    rep.status === "safe"
+                      ? "var(--risk-low)"
+                      : rep.status === "embankment_risk" || rep.status === "shelter_needed"
+                      ? "var(--risk-high)"
+                      : rep.status === "heavy_rain"
+                      ? "var(--accent)"
+                      : "var(--risk-medium)";
+                  return (
+                    <g
+                      key={rep.id}
+                      transform={`translate(${rx.toFixed(1)}, ${ry.toFixed(1)})`}
+                      className="cursor-pointer"
+                      onClick={() => onSelectDistrict(rep.district)}
+                    >
+                      <circle r={3.5} fill={color} stroke="var(--bg-card)" strokeWidth={1.1} />
+                    </g>
+                  );
+                })}
+              </motion.g>
+            )}
+          </AnimatePresence>
 
           {/* 3D Glowing Risk Pillars (when 3D mode is active) */}
           {is3D && (
@@ -1028,44 +1074,94 @@ export default function BangladeshMap({
         </AnimatePresence>
       </div>
 
-      {/* Dynamic Legend Footer */}
+      {/* Interactive Legend Footer */}
       <div
         data-testid="map-legend"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-card)] text-[12px] text-[var(--text-secondary)]"
+        className="flex flex-wrap items-center gap-2 px-5 py-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-card)] text-[11.5px] text-[var(--text-secondary)]"
       >
-        <span className="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => toggleRiskLayer("High")}
+          aria-pressed={riskLayers.High}
+          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+            riskLayers.High
+              ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-45 hover:opacity-75"
+          }`}
+        >
           <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--map-high)]" /> {t.riskHigh}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleRiskLayer("Medium")}
+          aria-pressed={riskLayers.Medium}
+          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+            riskLayers.Medium
+              ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-45 hover:opacity-75"
+          }`}
+        >
           <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--map-medium)]" /> {t.riskMedium}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleRiskLayer("Low")}
+          aria-pressed={riskLayers.Low}
+          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+            riskLayers.Low
+              ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-45 hover:opacity-75"
+          }`}
+        >
           <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--map-low)]" /> {t.riskLow}
-        </span>
-        {(showUpstream || showDem) && (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[var(--accent)]" /> {upstreamLegendLabel}
-          </span>
-        )}
-        {showShelters && (
-          <span className="inline-flex items-center gap-1.5" data-testid="legend-shelters">
-            <svg width="11" height="11" viewBox="-5.5 -5.5 11 11" aria-hidden="true">
-              <polygon
-                points="0,-4.5 4.2,3.5 -4.2,3.5"
-                fill="var(--risk-low)"
-                stroke="var(--bg-card)"
-                strokeWidth="0.9"
-              />
-            </svg>
-            {t.safeShelters}
-          </span>
-        )}
-        {showReports && (
-          <span className="inline-flex items-center gap-1.5" data-testid="legend-reports">
-            <span className="w-2.5 h-2.5 rounded-full bg-[var(--risk-medium)] border border-[var(--bg-card)]" />
-            {t.fieldReportsLegend}
-          </span>
-        )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowUpstream((v) => !v)}
+          aria-pressed={showUpstream}
+          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+            showUpstream || showDem
+              ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-45 hover:opacity-75"
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-[var(--accent)]" /> {upstreamLegendLabel}
+        </button>
+        <button
+          type="button"
+          data-testid="legend-shelters"
+          onClick={() => setShowShelters((v) => !v)}
+          aria-pressed={showShelters}
+          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+            showShelters
+              ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-55 hover:opacity-85"
+          }`}
+        >
+          <svg width="11" height="11" viewBox="-5.5 -5.5 11 11" aria-hidden="true">
+            <polygon
+              points="0,-4.5 4.2,3.5 -4.2,3.5"
+              fill="var(--risk-low)"
+              stroke="var(--bg-card)"
+              strokeWidth="0.9"
+            />
+          </svg>
+          {t.safeShelters}
+        </button>
+        <button
+          type="button"
+          data-testid="legend-reports"
+          onClick={() => setShowReports((v) => !v)}
+          aria-pressed={showReports}
+          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+            showReports
+              ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+              : "bg-transparent border-transparent text-[var(--text-muted)] opacity-55 hover:opacity-85"
+          }`}
+        >
+          <span className="w-2.5 h-2.5 rounded-full bg-[var(--risk-medium)] border border-[var(--bg-card)]" />
+          {t.fieldReportsLegend}
+        </button>
       </div>
     </div>
   );

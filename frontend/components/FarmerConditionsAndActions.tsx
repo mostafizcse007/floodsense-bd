@@ -86,13 +86,21 @@ function resolveSeasonalRegime(pkg: LocationPackage, lang: "en" | "bn") {
   if (seasonal) {
     const icon =
       seasonal.regime === "monsoon" ? (
-        <CloudLightning className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />
+        <span className="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+          <CloudLightning className="w-4 h-4" strokeWidth={2} />
+        </span>
       ) : seasonal.regime === "heatwave" ? (
-        <Sun className="w-4 h-4 text-[var(--risk-medium)] shrink-0" strokeWidth={1.5} />
+        <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+          <Sun className="w-4 h-4" strokeWidth={2} />
+        </span>
       ) : seasonal.regime === "winter" ? (
-        <Snowflake className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />
+        <span className="w-7 h-7 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <Snowflake className="w-4 h-4" strokeWidth={2} />
+        </span>
       ) : (
-        <CloudFog className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />
+        <span className="w-7 h-7 rounded-lg bg-slate-500/15 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+          <CloudFog className="w-4 h-4" strokeWidth={2} />
+        </span>
       );
     return {
       title: lang === "bn" ? seasonal.title_bn : seasonal.title_en,
@@ -112,24 +120,40 @@ function resolveSeasonalRegime(pkg: LocationPackage, lang: "en" | "bn") {
   ) {
     return {
       title: lang === "bn" ? "বর্ষা, আকস্মিক বন্যা ও বজ্রপাত" : "Monsoon, flash flood & lightning",
-      icon: <CloudLightning className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />,
+      icon: (
+        <span className="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+          <CloudLightning className="w-4 h-4" strokeWidth={2} />
+        </span>
+      ),
     };
   }
   if (month >= 3 && month <= 5 && current.temp_max_c >= 35) {
     return {
       title: lang === "bn" ? "তাপপ্রবাহ ও কালবৈশাখী" : "Heatwave & nor'wester (Kalboishakhi)",
-      icon: <Sun className="w-4 h-4 text-[var(--risk-medium)] shrink-0" strokeWidth={1.5} />,
+      icon: (
+        <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+          <Sun className="w-4 h-4" strokeWidth={2} />
+        </span>
+      ),
     };
   }
   if ((month === 11 || month === 12 || month === 1 || month === 2) && current.temp_min_c < 15) {
     return {
       title: lang === "bn" ? "শীত, শৈত্যপ্রবাহ ও কুয়াশা" : "Winter, cold wave & fog",
-      icon: <Snowflake className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />,
+      icon: (
+        <span className="w-7 h-7 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <Snowflake className="w-4 h-4" strokeWidth={2} />
+        </span>
+      ),
     };
   }
   return {
     title: lang === "bn" ? "কুয়াশা, শিশির ও মৌসুমি পরামর্শ" : "Fog, dew & seasonal advisory",
-    icon: <CloudFog className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.5} />,
+    icon: (
+      <span className="w-7 h-7 rounded-lg bg-slate-500/15 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+        <CloudFog className="w-4 h-4" strokeWidth={2} />
+      </span>
+    ),
   };
 }
 
@@ -185,38 +209,42 @@ export default function FarmerConditionsAndActions({
         isUpdating ? "opacity-70" : "opacity-100"
       }`}
     >
-      {/* 3 Total-Package Farmer Action Cards (Seasonal + Spray/Harvest + Nearest Safe Shelter) */}
+      {/* TIER 2: Farmer Action Cards (Seasonal + Crop/Spray + Nearest Safe Shelter) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl surface-card p-4 space-y-2">
-          <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
+        <div className="rounded-xl surface-card surface-card-interactive p-4 space-y-2.5">
+          <div className="flex items-center gap-2.5 text-[13px] font-semibold text-[var(--text-primary)]">
             {seasonal.icon}
             <span>{seasonal.title}</span>
           </div>
-          <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+          <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
             {lang === "bn" ? advisories.winter.bn : advisories.winter.en}
           </p>
         </div>
 
-        <div className="rounded-xl surface-card p-4 space-y-2">
+        <div className="rounded-xl surface-card surface-card-interactive p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
-              <Sprout className="w-4 h-4 text-[var(--risk-low)] shrink-0" strokeWidth={1.5} />
+            <div className="flex items-center gap-2.5 text-[13px] font-semibold text-[var(--text-primary)]">
+              <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Sprout className="w-4 h-4" strokeWidth={2} />
+              </span>
               <span>{t.sprayCardTitle}</span>
             </div>
             <span className={`text-[11px] font-medium px-2 py-0.5 rounded ${sprayBadgeClass}`}>
               {sprayStatusLabel}
             </span>
           </div>
-          <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+          <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
             {lang === "bn" ? advisories.spray.bn : advisories.spray.en}
           </p>
         </div>
 
-        <div className="rounded-xl surface-card p-4 flex flex-col justify-between gap-3">
-          <div className="space-y-2">
+        <div className="rounded-xl surface-card surface-card-interactive p-4 flex flex-col justify-between gap-3">
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
-                <Home className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.5} />
+              <div className="flex items-center gap-2.5 text-[13px] font-semibold text-[var(--text-primary)]">
+                <span className="w-7 h-7 rounded-lg bg-orange-500/15 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0">
+                  <Home className="w-4 h-4" strokeWidth={2} />
+                </span>
                 <span>{t.shelterCardTitle}</span>
               </div>
               {shelterKindLabel && (
@@ -249,7 +277,7 @@ export default function FarmerConditionsAndActions({
               href={`https://www.google.com/maps/dir/?api=1&destination=${topShelter.lat},${topShelter.lon}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--accent)] transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--accent)] active:scale-95 transition-all"
             >
               <span>{lang === "bn" ? "দিকনির্দেশনা (Maps)" : "Directions"}</span>
               <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -258,10 +286,10 @@ export default function FarmerConditionsAndActions({
         </div>
       </div>
 
-      {/* 6 Weather-App Condition Tiles */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl surface-card p-4 space-y-2.5">
-          <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
+      {/* TIER 2: Secondary Hydrology Cards (River Level + Upstream Rainfall) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="rounded-xl surface-card surface-card-interactive p-4 space-y-2.5">
+          <div className="flex items-center justify-between text-[12.5px] font-medium text-[var(--text-secondary)]">
             <span>
               {isDrainageIndex
                 ? lang === "bn"
@@ -269,131 +297,129 @@ export default function FarmerConditionsAndActions({
                   : "Local Drainage Index"
                 : t.riverLevelTile}
             </span>
-            <Waves className="w-4 h-4" strokeWidth={1.5} />
+            <span className="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+              <Waves className="w-4 h-4" strokeWidth={2} />
+            </span>
           </div>
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[16px] font-medium text-[var(--text-primary)]">
+            <span className="text-[18px] font-semibold text-[var(--text-primary)]">
               {riverStageLabel}
             </span>
-            <span className="text-[12px] num-tabular text-[var(--text-secondary)]">
+            <span className="text-[13px] font-medium num-tabular text-[var(--text-secondary)]">
               {isDrainageIndex ? `${fmt(Math.round(ratio * 100))}%` : `${fmt(ratio, 2)}×`}
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
+          <div className="h-2 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
             <div
-              className={`h-full rounded-full ${riverBarColor}`}
+              className={`h-full rounded-full transition-all duration-500 ${riverBarColor}`}
               style={{ width: `${Math.min(100, Math.max(8, ratio * 75))}%` }}
             />
           </div>
           {isDrainageIndex && (
-            <div className="text-[10.5px] text-[var(--text-muted)] truncate">
+            <div className="text-[11px] text-[var(--text-muted)] truncate">
               {lang === "bn" ? "GloFAS ৫ কি.মি. · বৃষ্টি-ভিত্তিক" : "GloFAS 5km grid · Rain-weighted"}
             </div>
           )}
         </div>
 
-        <div className="rounded-xl surface-card p-4 space-y-2">
-          <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
+        <div className="rounded-xl surface-card surface-card-interactive p-4 space-y-2.5">
+          <div className="flex items-center justify-between text-[12.5px] font-medium text-[var(--text-secondary)]">
             <span>{t.upstreamTile}</span>
-            <CloudRain className="w-4 h-4" strokeWidth={1.5} />
+            <span className="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+              <CloudRain className="w-4 h-4" strokeWidth={2} />
+            </span>
           </div>
-          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--accent)]">
+          <div className="text-[24px] leading-none font-semibold num-tabular text-teal-600 dark:text-teal-400">
             {fmt(flood.upstream_rain_24h, 1)}{" "}
-            <span className="text-[12px] font-normal text-[var(--text-secondary)]">mm</span>
+            <span className="text-[13px] font-normal text-[var(--text-secondary)]">mm</span>
           </div>
           <div className="text-[12px] text-[var(--text-secondary)] truncate">
             {location.upstream_name}
           </div>
         </div>
+      </div>
 
-        <div className="rounded-xl surface-card p-4 space-y-2">
-          <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-            <span>{t.humidityDewTile}</span>
-            <Droplets className="w-4 h-4" strokeWidth={1.5} />
-          </div>
-          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
-            {fmt(current.humidity)}%
-          </div>
-          <div className="text-[12px] num-tabular text-[var(--text-secondary)]">
-            {lang === "bn" ? "শিশির" : "Dew"} {fmt(current.dew_point_c, 1)}°C
-          </div>
-        </div>
-
-        <div className="rounded-xl surface-card p-4 space-y-2">
-          <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-            <span>{t.windGustTile}</span>
-            <Wind className="w-4 h-4" strokeWidth={1.5} />
-          </div>
-          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
-            {fmt(current.wind_kmh, 1)}{" "}
-            <span className="text-[12px] font-normal text-[var(--text-secondary)]">km/h</span>
-          </div>
-          <div className="text-[12px] num-tabular text-[var(--text-secondary)]">
-            {lang === "bn" ? "দমকা" : "Gusts"} {fmt(current.wind_gusts_kmh, 1)} km/h
-          </div>
-        </div>
-
-        <div className="rounded-xl surface-card p-4 space-y-2">
-          <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-            <span>{t.visibilityTile}</span>
-            <Eye className="w-4 h-4" strokeWidth={1.5} />
-          </div>
-          <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
-            {fmt(current.visibility_km, 1)}{" "}
-            <span className="text-[12px] font-normal text-[var(--text-secondary)]">km</span>
-          </div>
-          <div className="text-[12px] text-[var(--text-secondary)]">
-            {current.visibility_km < 2.0
-              ? lang === "bn"
-                ? "ঘন কুয়াশা সতর্কতা"
-                : "Dense fog"
-              : lang === "bn"
-              ? "দৃশ্যমানতা পরিষ্কার"
-              : "Clear visibility"}
-          </div>
-        </div>
-
-        <div className="rounded-xl surface-card p-4 space-y-2">
-          <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
-            <span>{t.airCropTile}</span>
-            <CloudFog className="w-4 h-4" strokeWidth={1.5} />
-          </div>
-          {current.us_aqi !== null && aqiMeta ? (
-            <>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
-                  AQI {fmt(current.us_aqi)}
-                </span>
-                <span
-                  data-testid="aqi-badge"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border leading-tight"
-                  style={{
-                    color: aqiMeta.colorVar,
-                    borderColor: `color-mix(in srgb, ${aqiMeta.colorVar} 35%, transparent)`,
-                    backgroundColor: `color-mix(in srgb, ${aqiMeta.colorVar} 12%, transparent)`,
-                  }}
-                >
-                  <span
-                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: aqiMeta.colorVar }}
-                  />
-                  <span>{lang === "bn" ? aqiMeta.labelBn : aqiMeta.labelEn}</span>
-                </span>
+      {/* TIER 3: Compact Supporting Metrics Strip (AQI, Wind, Humidity, Visibility, Dew Point) */}
+      <div className="rounded-xl bg-[var(--bg-card)]/70 border border-[var(--border-hairline)] px-4 py-3">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-0 sm:divide-x divide-[var(--border-hairline)]">
+          {/* Humidity */}
+          <div className="sm:pr-3 flex items-center gap-2.5">
+            <span className="w-6 h-6 rounded-md bg-teal-500/12 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+              <Droplets className="w-3.5 h-3.5" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] text-[var(--text-muted)] truncate">{t.humidityDewTile}</div>
+              <div className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
+                {fmt(current.humidity)}%
               </div>
-              <p
-                data-testid="aqi-guidance"
-                className="text-[11.5px] leading-snug text-[var(--text-secondary)]"
-              >
-                {lang === "bn" ? aqiMeta.adviceBn : aqiMeta.adviceEn}
-              </p>
-            </>
-          ) : (
-            <div className="text-[20px] leading-none font-medium num-tabular text-[var(--text-primary)]">
-              ET₀ {fmt(current.et0_mm, 1)}
             </div>
-          )}
-          <div className="text-[11px] num-tabular text-[var(--text-muted)]">
-            ET₀ {fmt(current.et0_mm, 1)} mm/d · UV {fmt(current.uv_max, 0)}
+          </div>
+
+          {/* Dew Point */}
+          <div className="sm:px-3 flex items-center gap-2.5">
+            <span className="w-6 h-6 rounded-md bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Snowflake className="w-3.5 h-3.5" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] text-[var(--text-muted)] truncate">
+                {lang === "bn" ? "শিশির বিন্দু" : "Dew point"}
+              </div>
+              <div className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
+                {fmt(current.dew_point_c, 1)}°C
+              </div>
+            </div>
+          </div>
+
+          {/* Wind */}
+          <div className="sm:px-3 flex items-center gap-2.5">
+            <span className="w-6 h-6 rounded-md bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <Wind className="w-3.5 h-3.5" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] text-[var(--text-muted)] truncate">{t.windGustTile}</div>
+              <div className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
+                {fmt(current.wind_kmh, 1)} <span className="text-[11px] font-normal text-[var(--text-muted)]">km/h</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Visibility */}
+          <div className="sm:px-3 flex items-center gap-2.5">
+            <span className="w-6 h-6 rounded-md bg-slate-500/12 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+              <Eye className="w-3.5 h-3.5" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] text-[var(--text-muted)] truncate">{t.visibilityTile}</div>
+              <div className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
+                {fmt(current.visibility_km, 1)} <span className="text-[11px] font-normal text-[var(--text-muted)]">km</span>
+              </div>
+            </div>
+          </div>
+
+          {/* AQI */}
+          <div className="col-span-2 sm:col-span-1 sm:pl-3 flex items-center gap-2.5">
+            <span className="w-6 h-6 rounded-md bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+              <CloudFog className="w-3.5 h-3.5" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] text-[var(--text-muted)] truncate">{t.airCropTile}</div>
+              {current.us_aqi !== null && aqiMeta ? (
+                <div className="flex items-center gap-1.5">
+                  <span data-testid="aqi-badge" className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
+                    AQI {fmt(current.us_aqi)}
+                  </span>
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: aqiMeta.colorVar }}
+                    title={lang === "bn" ? aqiMeta.labelBn : aqiMeta.labelEn}
+                  />
+                </div>
+              ) : (
+                <div className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
+                  ET₀ {fmt(current.et0_mm, 1)}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

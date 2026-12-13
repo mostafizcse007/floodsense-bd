@@ -70,9 +70,14 @@
 @theme inline {
   --color-background: var(--bg-page);
   --color-foreground: var(--text-primary);
-  --font-sans: var(--font-geist-sans), var(--font-noto-bengali), system-ui, sans-serif;
+  --font-sans: var(--font-display), var(--font-noto-bengali), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), var(--font-noto-bengali), ui-monospace, monospace;
-  --font-bengali: var(--font-noto-bengali), var(--font-geist-sans), sans-serif;
+  --font-bengali: var(--font-noto-bengali), var(--font-display), sans-serif;
+  --font-heading: var(--font-display), var(--font-bn-display), var(--font-noto-bengali), sans-serif;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-heading);
 }
 
 body {
@@ -84,7 +89,7 @@ body {
 }
 
 .font-bn {
-  font-family: var(--font-noto-bengali), var(--font-geist-sans), sans-serif;
+  font-family: var(--font-bn-display), var(--font-noto-bengali), var(--font-display), sans-serif;
 }
 
 .tabular-nums {
@@ -103,17 +108,95 @@ html[lang="bn"] .font-mono {
 }
 
 .surface-card {
-  background-color: var(--bg-card);
+  background-color: color-mix(in srgb, var(--bg-card) 92%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--card-shadow);
   transition: border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .surface-card-interactive:hover {
+  transform: translateY(-2px);
   border-color: var(--border-strong);
-  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.24);
+}
+
+/* Condition-Adaptive Palettes (severity tokens --risk-* stay consistent on top) */
+[data-condition="flood"] {
+  --accent: #0ea5e9;
+  --condition-accent: #0d9488;
+}
+[data-theme="dark"] [data-condition="flood"] {
+  --accent: #38bdf8;
+  --condition-accent: #2dd4bf;
+}
+
+[data-condition="winter"] {
+  --accent: #475569;
+  --condition-accent: #64748b;
+}
+[data-theme="dark"] [data-condition="winter"] {
+  --accent: #94a3b8;
+  --condition-accent: #cbd5e1;
+}
+
+[data-condition="heat"] {
+  --accent: #d97706;
+  --condition-accent: #ea580c;
+}
+[data-theme="dark"] [data-condition="heat"] {
+  --accent: #f59e0b;
+  --condition-accent: #fb923c;
+}
+
+[data-condition="normal"] {
+  --accent: #0284c7;
+  --condition-accent: #475569;
+}
+[data-theme="dark"] [data-condition="normal"] {
+  --accent: #38bdf8;
+  --condition-accent: #94a3b8;
+}
+
+.brand-gradient-text {
+  background: linear-gradient(
+    90deg,
+    var(--text-primary) 0%,
+    var(--accent) 35%,
+    #14b8a6 65%,
+    var(--text-primary) 100%
+  );
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: brand-gradient-shift 7s ease-in-out infinite;
+}
+
+@keyframes brand-gradient-shift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.district-risk-pulse {
+  animation: district-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes district-pulse {
+  0%, 100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.18);
+  }
 }
 
 .glass-header {
@@ -257,5 +340,23 @@ html[lang="bn"] .font-mono {
   }
   90%, 94% {
     opacity: 0.14;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .river-flow,
+  .skeleton-shimmer::after,
+  .progress-glide,
+  .liquid-wave-slow,
+  .liquid-wave-fast,
+  .radar-ring,
+  .rain-streak,
+  .storm-flash,
+  .brand-gradient-text,
+  .district-risk-pulse {
+    animation: none !important;
+  }
+  .surface-card-interactive:hover {
+    transform: none !important;
   }
 }

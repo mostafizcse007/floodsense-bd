@@ -1,14 +1,28 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { History, MapPinOff, Moon, PhoneCall, RefreshCw, Sun, WifiOff, X } from "lucide-react";
-import BangladeshMap from "@/components/BangladeshMap";
+import { Database, History, MapPinOff, Moon, PhoneCall, RefreshCw, ShieldCheck, Sun, WifiOff, X } from "lucide-react";
 import BenchmarkModal from "@/components/BenchmarkModal";
+
+const BangladeshMap = dynamic(() => import("@/components/BangladeshMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="rounded-2xl surface-card overflow-hidden p-5 space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="h-5 w-40 rounded-md skeleton-shimmer" />
+        <div className="h-7 w-28 rounded-lg skeleton-shimmer" />
+      </div>
+      <div className="h-[360px] w-full rounded-xl skeleton-shimmer" />
+    </div>
+  ),
+});
 import CrowdsourcedFeed from "@/components/CrowdsourcedFeed";
 import DashboardSkeleton from "@/components/DashboardSkeleton";
 import FarmerConditionsAndActions from "@/components/FarmerConditionsAndActions";
 import FarmerHeroCard from "@/components/FarmerHeroCard";
+import ForecastStripCard from "@/components/ForecastStripCard";
 import HydrographChart from "@/components/HydrographChart";
 import { LivePulseBeacon, MotionCard, SPRING_SNAPPY } from "@/components/MotionPrimitives";
 import PlaceSearchBar from "@/components/PlaceSearchBar";
@@ -25,6 +39,7 @@ import {
   getShelters,
   simulateWhatIf,
 } from "@/lib/api";
+import { evaluateFieldCalibration } from "@/lib/forecastInsights";
 import type {
   CommunityReport,
   DemGrid,
@@ -720,12 +735,70 @@ export default function FloodSenseApp() {
     : "Dhaka";
 
   const isUpdating = isSwitchingPlace || (loading && view.mode === "replay_2022");
+  const [scrolled, setScrolled] = useState(false);
+  const [calibNowTs, setCalibNowTs] = useState<number>(0);
+
+  useEffect(() => {
+    setCalibNowTs(Date.now());
+    const id = window.setInterval(() => setCalibNowTs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const activeFieldCalibration = useMemo(() => {
+    if (!effectivePkg || view.mode !== "live" || calibNowTs === 0) return null;
+    return evaluateFieldCalibration(
+      reports,
+      effectivePkg.location.nearest_district,
+      effectivePkg.flood.level,
+      effectiveDistricts,
+      calibNowTs
+    );
+  }, [effectivePkg, view.mode, reports, effectiveDistricts, calibNowTs]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const activeCondition: "flood" | "winter" | "heat" | "normal" = useMemo(() => {
+    if (!effectivePkg) return "flood";
+    if (
+      effectivePkg.flood.level !== "Low" ||
+      effectivePkg.advisories.seasonal?.regime === "monsoon"
+    ) {
+      return "flood";
+    }
+    if (
+      effectivePkg.advisories.seasonal?.regime === "winter" ||
+      effectivePkg.current.temp_min_c < 15
+    ) {
+      return "winter";
+    }
+    if (
+      effectivePkg.advisories.seasonal?.regime === "heatwave" ||
+      effectivePkg.current.temp_max_c >= 35
+    ) {
+      return "heat";
+    }
+    return "normal";
+  }, [effectivePkg]);
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
+      <div
+        data-condition={activeCondition}
+        className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]"
+      >
         {/* Top Navigation */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] glass-header">
+        <header
+          className={`sticky top-0 z-30 border-b transition-all duration-200 ${
+            scrolled
+              ? "border-[var(--border-strong)] glass-header shadow-sm"
+              : "border-[var(--border-hairline)] bg-[var(--bg-deep)]/90 backdrop-blur-sm"
+          }`}
+        >
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 min-h-[60px] py-2 flex flex-wrap items-center justify-between gap-3">
             {/* Brand + Search + GPS */}
             <div className="flex flex-wrap items-center gap-3">
@@ -751,7 +824,7 @@ export default function FloodSenseApp() {
                     strokeLinecap="round"
                   />
                 </svg>
-                <span className="text-[16px] font-medium tracking-[-0.01em] text-[var(--text-primary)] leading-none">
+                <span className="text-[17px] font-bold tracking-[-0.02em] brand-gradient-text leading-none">
                   FloodSense BD
                 </span>
                 <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[10px] font-medium tracking-wider uppercase text-[var(--text-muted)]">
@@ -805,7 +878,7 @@ export default function FloodSenseApp() {
                   : "Refresh live telemetry"
               }
               aria-label="Refresh live telemetry"
-              className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-all"
             >
               <RefreshCw
                 className={`w-4 h-4 ${loading && view.mode === "live" ? "animate-spin" : ""}`}
@@ -816,7 +889,7 @@ export default function FloodSenseApp() {
             {activePayload && (
               <button
                 onClick={() => setShowBenchmark(true)}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all"
               >
                 <span>{t.validation}</span>
                 <span className="num-tabular text-[var(--text-primary)]">
@@ -871,19 +944,35 @@ export default function FloodSenseApp() {
             <button
               onClick={toggleTheme}
               aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all overflow-hidden"
             >
-              {theme === "light" ? (
-                <>
-                  <Moon className="w-4 h-4" strokeWidth={1.5} />
-                  <span>{t.darkMode}</span>
-                </>
-              ) : (
-                <>
-                  <Sun className="w-4 h-4" strokeWidth={1.5} />
-                  <span>{t.lightMode}</span>
-                </>
-              )}
+              <AnimatePresence mode="wait" initial={false}>
+                {theme === "light" ? (
+                  <motion.span
+                    key="theme-dark"
+                    initial={{ y: -8, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: 8, opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <Moon className="w-4 h-4" strokeWidth={1.5} />
+                    <span>{t.darkMode}</span>
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="theme-light"
+                    initial={{ y: -8, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: 8, opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <Sun className="w-4 h-4" strokeWidth={1.5} />
+                    <span>{t.lightMode}</span>
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </button>
           </div>
         </div>
@@ -972,6 +1061,7 @@ export default function FloodSenseApp() {
                   lastUpdatedAt={lastUpdatedAt}
                   shockMm={shockMm}
                   isSimulating={isSimulating}
+                  hasFieldMismatch={Boolean(activeFieldCalibration?.hasMismatch)}
                   onChangeShockMm={(mm) => {
                     setShockMm(mm);
                     if (mm === 0) {
@@ -981,7 +1071,16 @@ export default function FloodSenseApp() {
                   onToggleDemoFlood={toggleQuickFloodDemo}
                 />
               </MotionCard>
-              <MotionCard delay={0.07}>
+              <MotionCard delay={0.06}>
+                <ForecastStripCard
+                  hourly={effectivePkg.hourly_strip}
+                  daily={effectivePkg.daily_forecast}
+                  forecastRain48h={effectivePkg.flood.forecast_rain_48h}
+                  isReplay={view.mode === "replay_2022"}
+                  isUpdating={isUpdating}
+                />
+              </MotionCard>
+              <MotionCard delay={0.12}>
                 <FarmerConditionsAndActions pkg={effectivePkg} isUpdating={isUpdating} />
               </MotionCard>
               <MotionCard delay={0.14}>
@@ -1040,6 +1139,7 @@ export default function FloodSenseApp() {
                   districts={effectiveDistricts}
                   selectedDistrict={view.selectedDistrict}
                   selectedLabel={activePlaceLabel}
+                  activeModelLevel={effectivePkg.flood.level}
                   onRefreshReports={refreshReports}
                 />
               </MotionCard>
@@ -1050,11 +1150,32 @@ export default function FloodSenseApp() {
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-deep)] px-6 py-3">
-        <div className="max-w-[1320px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
-          <span>{t.footerLeft}</span>
-          <span>{t.footerRight}</span>
+      {/* Footer / Trust Section */}
+      <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-deep)] px-4 sm:px-6 py-5 mt-4">
+        <div className="max-w-[1320px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3 text-[12px]">
+            <span className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+              <span className="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                <Database className="w-3.5 h-3.5" strokeWidth={2} />
+              </span>
+              <span>{t.footerLeft}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)]">
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--risk-low)]" strokeWidth={2} />
+              <span>FFWC / BWDB · GloFAS · Open-Meteo</span>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[12px] text-[var(--text-secondary)]">
+            <span>{t.footerRight}</span>
+            <a
+              href="tel:999"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--risk-high)]/12 border border-[var(--risk-high)]/35 text-[var(--risk-high)] font-semibold hover:bg-[var(--risk-high)]/18 active:scale-95 transition-all"
+            >
+              <PhoneCall className="w-3.5 h-3.5" strokeWidth={2} />
+              <span>{t.emergency999}</span>
+            </a>
+          </div>
         </div>
       </footer>
 

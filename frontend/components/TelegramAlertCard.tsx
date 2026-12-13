@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Bell, ExternalLink, Loader2, Send } from "lucide-react";
+import { MagneticButton } from "@/components/MotionPrimitives";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { getTelegramStatus, testSelfTelegram } from "@/lib/api";
 import type { TelegramStatus } from "@/lib/types";
@@ -77,16 +78,29 @@ export default function TelegramAlertCard({
   const subCount = status?.subscriber_count ?? 0;
 
   return (
-    <div className="rounded-xl surface-card p-4 space-y-3.5">
-      {/* Header with aggregate subscriber count only */}
+    <div
+      style={{
+        background:
+          "linear-gradient(135deg, color-mix(in srgb, #0ea5e9 9%, var(--bg-card)) 0%, var(--bg-card) 65%, color-mix(in srgb, #14b8a6 7%, var(--bg-card)) 100%)",
+      }}
+      className="rounded-2xl surface-card surface-card-interactive border-sky-500/25 p-5 space-y-4"
+    >
+      {/* Header with larger icon badge & aggregate subscriber count */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Bell className="w-4 h-4 text-[var(--accent)]" strokeWidth={1.5} />
-          <h3 className="text-[13px] font-medium text-[var(--text-primary)]">
-            {lang === "bn" ? "টেলিগ্রাম বট সতর্কতা" : "Telegram bot alerts"}
-          </h3>
+        <div className="flex items-center gap-3">
+          <span className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+            <Bell className="w-4.5 h-4.5" strokeWidth={2} />
+          </span>
+          <div>
+            <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
+              {lang === "bn" ? "টেলিগ্রাম বট সতর্কতা" : "Telegram bot alerts"}
+            </h3>
+            <p className="text-[11.5px] text-[var(--text-muted)]">
+              {lang === "bn" ? "সরাসরি ফোনে আগাম সতর্কবার্তা" : "Instant flood & weather pings"}
+            </p>
+          </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] num-tabular">
+        <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] num-tabular px-2.5 py-1 rounded-full bg-[var(--bg-page)]/80 border border-[var(--border-hairline)]">
           <span
             className={`w-1.5 h-1.5 rounded-full ${
               status?.configured ? "bg-[var(--risk-low)]" : "bg-[var(--risk-medium)]"
@@ -99,7 +113,7 @@ export default function TelegramAlertCard({
       </div>
 
       {/* Public Subscribe on Telegram Deep-Link CTA */}
-      <div className="p-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
+      <div className="p-3.5 rounded-xl bg-[var(--bg-page)]/85 border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5 text-[12px]">
           <div className="font-medium text-[var(--text-primary)]">
             {lang === "bn"
@@ -113,15 +127,13 @@ export default function TelegramAlertCard({
           </div>
         </div>
 
-        <a
-          href={deepLink}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] text-[12px] font-medium hover:opacity-90 transition-opacity shrink-0"
+        <MagneticButton
+          onClick={() => window.open(deepLink, "_blank", "noopener,noreferrer")}
+          className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] text-[12px] font-semibold shadow-sm hover:shadow-[0_0_20px_rgba(56,189,248,0.3)] hover:opacity-95 shrink-0"
         >
           <span>{lang === "bn" ? "টেলিগ্রামে সাবস্ক্রাইব করুন" : "Subscribe on Telegram"}</span>
-          <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
-        </a>
+          <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
+        </MagneticButton>
       </div>
 
       {/* Safe Self-Test Flow */}
@@ -136,12 +148,12 @@ export default function TelegramAlertCard({
               : "Your /token link code (optional for live DM)"
           }
           aria-label="Telegram self-test token"
-          className="flex-1 h-9 px-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+          className="flex-1 h-9 px-3 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 transition-all"
         />
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-[var(--bg-raised)] hover:bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-primary)] disabled:opacity-40 transition-colors shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-[var(--bg-raised)] hover:bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-primary)] disabled:opacity-40 active:scale-95 transition-all shrink-0"
         >
           {busy ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />

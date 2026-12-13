@@ -1,8 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { animate, motion, useReducedMotion } from "motion/react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+} from "motion/react";
 import { usePrefs } from "@/components/PreferencesProvider";
+import { computeProbabilityRange } from "@/lib/forecastInsights";
 
 export const CRAFT_EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -29,17 +36,19 @@ export function AnimatedNumber({
   suffix = "",
   prefix = "",
   className = "",
+  startFromZeroOnMount = false,
 }: {
   value: number;
   decimals?: number;
   suffix?: string;
   prefix?: string;
   className?: string;
+  startFromZeroOnMount?: boolean;
 }) {
   const { fmt } = usePrefs();
   const shouldReduceMotion = useReducedMotion();
-  const prevRef = useRef<number>(value);
-  const [display, setDisplay] = useState<number>(value);
+  const prevRef = useRef<number>(startFromZeroOnMount ? 0 : value);
+  const [display, setDisplay] = useState<number>(startFromZeroOnMount ? 0 : value);
 
   useEffect(() => {
     if (shouldReduceMotion || !Number.isFinite(value)) {
@@ -48,9 +57,9 @@ export function AnimatedNumber({
       return;
     }
 
-    const from = Number.isFinite(prevRef.current) ? prevRef.current : value;
+    const from = Number.isFinite(prevRef.current) ? prevRef.current : 0;
     const controls = animate(from, value, {
-      duration: 0.65,
+      duration: startFromZeroOnMount && from === 0 ? 0.85 : 0.65,
       ease: CRAFT_EASE,
       onUpdate: (latest) => setDisplay(latest),
       onComplete: () => {
@@ -62,7 +71,7 @@ export function AnimatedNumber({
       prevRef.current = value;
       controls.stop();
     };
-  }, [value, shouldReduceMotion]);
+  }, [value, shouldReduceMotion, startFromZeroOnMount]);
 
   return (
     <span className={`num-tabular ${className}`}>
@@ -197,6 +206,287 @@ export function LiquidFloodGauge({
         </span>
       </div>
     </div>
+  );
+}
+
+/**
+ * Tier 1 Hero Centerpiece: Animated Circular SVG Risk Gauge.
+ * Stroke-dashoffset animates smoothly on mount & updates; gradient shifts green→amber→red.
+ */
+export function CircularRiskGauge({
+  probability,
+  level,
+  levelLabel,
+  lowProb,
+  highProb,
+}: {
+  probability: number;
+  level: string;
+  levelLabel?: string;
+  lowProb?: number;
+  highProb?: number;
+}) {
+  const { fmt } = usePrefs();
+  const shouldReduceMotion = useReducedMotion();
+  const range = computeProbabilityRange(probability);
+  const clamped = range.midProb;
+  const low = Math.max(0, Math.min(clamped, lowProb ?? range.lowProb));
+  const high = Math.min(1, Math.max(clamped, highProb ?? range.highProb));
+  const lowPct = Math.round(low * 100);
+  const highPct = Math.max(lowPct, Math.round(high * 100));
+
+  const r = 46;
+  const circumference = 2 * Math.PI * r;
+  const baseOffset = circumference * (1 - low);
+  const bandLen = Math.max(2, circumference * (high - low));
+  const bandOffset = -circumference * low;
+
+  // Coordinates for the bolder central-estimate marker on the rotated(-90) ring
+  const midAngle = 2 * Math.PI * clamped;
+  const markerX = 60 + r * Math.cos(midAngle);
+  const markerY = 60 + r * Math.sin(midAngle);
+
+  const glowColor =
+    level === "High"
+      ? "rgba(229, 72, 77, 0.38)"
+      : level === "Medium"
+      ? "rgba(229, 160, 0, 0.34)"
+      : "rgba(34, 197, 94, 0.28)";
+
+  const badgeTextColor =
+    level === "High"
+      ? "text-[var(--risk-high)]"
+      : level === "Medium"
+      ? "text-[var(--risk-medium)]"
+      : "text-[var(--risk-low)]";
+
+  const markerColor =
+    level === "High"
+      ? "#dc2626"
+      : level === "Medium"
+      ? "#d97706"
+      : "#16a34a";
+
+  return (
+    <div
+      className="relative w-[124px] h-[124px] sm:w-[138px] sm:h-[138px] shrink-0 flex items-center justify-center"
+      style={{
+        filter: `drop-shadow(0 0 14px ${glowColor})`,
+      }}
+      aria-label={`${levelLabel || level} ${lowPct}-${highPct}%`}
+    >
+      <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+        <defs>
+          <linearGradient id="flood-risk-arc-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#16a34a" />
+            <stop
+              offset="52%"
+              stopColor={level === "Low" ? "#0d9488" : "#eab308"}
+            />
+            <stop
+              offset="100%"
+              stopColor={
+                level === "High"
+                  ? "#dc2626"
+                  : level === "Medium"
+                  ? "#d97706"
+                  : "#14b8a6"
+              }
+            />
+          </linearGradient>
+        </defs>
+
+        {/* Track */}
+        <circle
+          cx="60"
+          cy="60"
+          r={r}
+          fill="color-mix(in srgb, var(--bg-card) 65%, transparent)"
+          stroke="var(--border-strong)"
+          strokeWidth="9"
+          strokeOpacity="0.45"
+        />
+
+        {/* Core Arc up to lower confidence bound */}
+        <motion.circle
+          cx="60"
+          cy="60"
+          r={r}
+          fill="none"
+          stroke="url(#flood-risk-arc-grad)"
+          strokeWidth="9.5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          initial={shouldReduceMotion ? false : { strokeDashoffset: circumference }}
+          animate={{ strokeDashoffset: baseOffset }}
+          transition={{ duration: 0.9, ease: CRAFT_EASE }}
+        />
+
+        {/* Shaded Uncertainty Range Arc [lowProb..highProb] */}
+        <motion.circle
+          cx="60"
+          cy="60"
+          r={r}
+          fill="none"
+          stroke="url(#flood-risk-arc-grad)"
+          strokeWidth="9.5"
+          strokeOpacity={0.34}
+          strokeLinecap="round"
+          strokeDasharray={`${bandLen} ${circumference}`}
+          strokeDashoffset={bandOffset}
+          initial={shouldReduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.45, delay: 0.45, ease: CRAFT_EASE }}
+        />
+
+        {/* Bolder Central Estimate Marker */}
+        <motion.circle
+          cx={markerX}
+          cy={markerY}
+          r={4.2}
+          fill="var(--bg-card)"
+          stroke={markerColor}
+          strokeWidth={2.5}
+          initial={shouldReduceMotion ? false : { scale: 0, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.35, delay: 0.65, ease: CRAFT_EASE }}
+        />
+      </svg>
+
+      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-2">
+        <span className="text-[19px] sm:text-[21px] font-bold leading-none tracking-tight num-tabular text-[var(--text-primary)]">
+          {fmt(lowPct)}–{fmt(highPct)}%
+        </span>
+        {levelLabel && (
+          <span className={`mt-1 text-[10px] font-semibold uppercase tracking-wider leading-none ${badgeTextColor}`}>
+            {levelLabel}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const CELEBRATION_PARTICLES = [
+  { angle: -65, dist: 16 },
+  { angle: -25, dist: 19 },
+  { angle: 15, dist: 17 },
+  { angle: 155, dist: 17 },
+  { angle: 195, dist: 19 },
+  { angle: 235, dist: 16 },
+];
+
+/**
+ * One-time subtle checkmark + particle micro-celebration when risk is Low/Safe on load.
+ */
+export function SafeMicroCelebration({ active }: { active: boolean }) {
+  const shouldReduceMotion = useReducedMotion();
+  if (!active || shouldReduceMotion) return null;
+
+  return (
+    <span className="relative inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+      {CELEBRATION_PARTICLES.map((p, idx) => {
+        const rad = (p.angle * Math.PI) / 180;
+        const tx = Math.cos(rad) * p.dist;
+        const ty = Math.sin(rad) * p.dist;
+        return (
+          <motion.span
+            key={idx}
+            className="absolute w-1 h-1 rounded-full bg-[var(--risk-low)]"
+            initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+            animate={{
+              opacity: [0, 0.95, 0],
+              scale: [0.3, 1.15, 0.4],
+              x: [0, tx],
+              y: [0, ty],
+            }}
+            transition={{ duration: 0.85, delay: 0.25 + idx * 0.03, ease: CRAFT_EASE }}
+          />
+        );
+      })}
+      <motion.span
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ duration: 0.38, delay: 0.15, ease: CRAFT_EASE }}
+        className="w-5 h-5 rounded-full bg-[var(--risk-low)]/20 border border-[var(--risk-low)]/50 flex items-center justify-center"
+      >
+        <svg viewBox="0 0 16 16" className="w-3 h-3 text-[var(--risk-low)]" fill="none">
+          <motion.path
+            d="M3.5 8.5L6.5 11.5L12.5 5"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            initial={{ pathLength: 0 }}
+            animate={{ pathLength: 1 }}
+            transition={{ duration: 0.42, delay: 0.22, ease: CRAFT_EASE }}
+          />
+        </svg>
+      </motion.span>
+    </span>
+  );
+}
+
+/**
+ * Primary CTA button with cursor-following magnetic hover + glow and active:scale-95 press.
+ */
+export function MagneticButton({
+  children,
+  className = "",
+  onClick,
+  disabled,
+  type = "button",
+  "aria-label": ariaLabel,
+  "data-testid": testId,
+  title,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  type?: "button" | "submit" | "reset";
+  "aria-label"?: string;
+  "data-testid"?: string;
+  title?: string;
+}) {
+  const shouldReduceMotion = useReducedMotion();
+  const ref = useRef<HTMLButtonElement>(null);
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const sx = useSpring(mx, { stiffness: 300, damping: 22 });
+  const sy = useSpring(my, { stiffness: 300, damping: 22 });
+
+  function handleMouseMove(e: React.MouseEvent<HTMLButtonElement>) {
+    if (shouldReduceMotion || disabled || !ref.current) return;
+    if (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) return;
+    const rect = ref.current.getBoundingClientRect();
+    const dx = (e.clientX - (rect.left + rect.width / 2)) * 0.18;
+    const dy = (e.clientY - (rect.top + rect.height / 2)) * 0.18;
+    mx.set(Math.max(-6, Math.min(6, dx)));
+    my.set(Math.max(-5, Math.min(5, dy)));
+  }
+
+  function handleMouseLeave() {
+    mx.set(0);
+    my.set(0);
+  }
+
+  return (
+    <motion.button
+      ref={ref}
+      type={type}
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      title={title}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      style={shouldReduceMotion ? undefined : { x: sx, y: sy }}
+      className={`active:scale-95 transition-all duration-150 ${className}`}
+    >
+      {children}
+    </motion.button>
   );
 }
 

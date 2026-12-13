@@ -1,17 +1,19 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { BadgeCheck, Plus, ThumbsUp } from "lucide-react";
+import { AlertTriangle, BadgeCheck, CheckCircle2, Plus, ThumbsUp, Users } from "lucide-react";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { createReport, upvoteReport } from "@/lib/api";
+import { evaluateFieldCalibration } from "@/lib/forecastInsights";
 import { toBnDigits } from "@/lib/i18n";
-import type { CommunityReport, DistrictCard, ReportStatus } from "@/lib/types";
+import type { CommunityReport, DistrictCard, ReportStatus, RiskLevel } from "@/lib/types";
 
 interface CrowdsourcedFeedProps {
   reports: CommunityReport[];
   districts: DistrictCard[];
   selectedDistrict: string;
   selectedLabel?: string;
+  activeModelLevel?: RiskLevel;
   onRefreshReports: () => Promise<void>;
 }
 
@@ -69,6 +71,7 @@ export default function CrowdsourcedFeed({
   districts,
   selectedDistrict,
   selectedLabel,
+  activeModelLevel,
   onRefreshReports,
 }: CrowdsourcedFeedProps) {
   const { lang, t, fmt } = usePrefs();
@@ -143,6 +146,18 @@ export default function CrowdsourcedFeed({
     await onRefreshReports();
   }
 
+  const calibration = useMemo(
+    () =>
+      evaluateFieldCalibration(
+        reports,
+        selectedDistrict,
+        activeModelLevel ?? activeCard?.level,
+        districts,
+        nowTs
+      ),
+    [reports, selectedDistrict, activeModelLevel, activeCard?.level, districts, nowTs]
+  );
+
   const scopeTitle = scope === "all" ? (lang === "bn" ? "সারা দেশ" : "Bangladesh") : activeName;
   const summaryText =
     lang === "bn"
@@ -150,33 +165,59 @@ export default function CrowdsourcedFeed({
       : `${recentKneePlusCount} knee-deep+ ${recentKneePlusCount === 1 ? "report" : "reports"} in ${scopeTitle} in last 6h`;
 
   return (
-    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 space-y-3">
+    <div
+      style={{
+        background:
+          "linear-gradient(135deg, color-mix(in srgb, #f59e0b 8%, var(--bg-card)) 0%, var(--bg-card) 70%)",
+      }}
+      className="rounded-2xl surface-card surface-card-interactive border-amber-500/25 p-5 space-y-3.5"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h4 className="text-[13px] font-medium text-[var(--text-primary)]">{t.fieldReports}</h4>
-          <div className="inline-flex items-center p-0.5 rounded-md bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[11px]">
-            <button
-              type="button"
-              onClick={() => setScope("district")}
-              className={`h-6 px-2 rounded-[4px] font-medium transition-colors ${
-                scope === "district"
-                  ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"
-                  : "text-[var(--text-muted)]"
-              }`}
-            >
-              {activeName}
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope("all")}
-              className={`h-6 px-2 rounded-[4px] font-medium transition-colors ${
-                scope === "all"
-                  ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"
-                  : "text-[var(--text-muted)]"
-              }`}
-            >
-              {lang === "bn" ? `সারা দেশ (${fmt(reports.length)})` : `All (${reports.length})`}
-            </button>
+        <div className="flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <Users className="w-4.5 h-4.5" strokeWidth={2} />
+          </span>
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="text-[14px] font-semibold text-[var(--text-primary)]">{t.fieldReports}</h4>
+              {calibration.agreementRatePct !== null && (
+                <span
+                  data-testid="field-agreement-rate"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[10.5px] font-medium num-tabular text-[var(--text-secondary)]"
+                >
+                  <CheckCircle2 className="w-3 h-3 text-[var(--risk-low)]" strokeWidth={2} />
+                  <span>
+                    {lang === "bn"
+                      ? `মাঠের সাথে মিল: ${fmt(calibration.agreementRatePct)}%`
+                      : `Field agreement: ${fmt(calibration.agreementRatePct)}%`}
+                  </span>
+                </span>
+              )}
+            </div>
+            <div className="inline-flex items-center p-0.5 rounded-md bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[11px]">
+              <button
+                type="button"
+                onClick={() => setScope("district")}
+                className={`h-6 px-2 rounded-[4px] font-medium active:scale-95 transition-all ${
+                  scope === "district"
+                    ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)]"
+                }`}
+              >
+                {activeName}
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope("all")}
+                className={`h-6 px-2 rounded-[4px] font-medium active:scale-95 transition-all ${
+                  scope === "all"
+                    ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)]"
+                }`}
+              >
+                {lang === "bn" ? `সারা দেশ (${fmt(reports.length)})` : `All (${reports.length})`}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -184,7 +225,7 @@ export default function CrowdsourcedFeed({
           type="button"
           data-testid="toggle-add-report-btn"
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-primary)] transition-opacity hover:opacity-90"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-primary)] active:scale-95 transition-all hover:opacity-90"
         >
           <Plus className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
           <span>{showForm ? t.cancel : t.addReport(activeName)}</span>
@@ -206,6 +247,50 @@ export default function CrowdsourcedFeed({
           }`}
         />
         <span>{summaryText}</span>
+      </div>
+
+      {/* Model-Calibration Signal (6h District Comparison + Always-Visible Purpose) */}
+      <div
+        data-testid="field-calibration-signal"
+        className={`rounded-lg border px-3 py-2.5 space-y-1.5 text-[11.5px] ${
+          calibration.hasMismatch
+            ? "bg-[var(--risk-medium)]/10 border-[var(--risk-medium)]/35 text-[var(--text-primary)]"
+            : "bg-[var(--bg-page)]/80 border-[var(--border-hairline)] text-[var(--text-secondary)]"
+        }`}
+      >
+        {calibration.recentCount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-medium">
+              {calibration.hasMismatch ? (
+                <AlertTriangle className="w-3.5 h-3.5 text-[var(--risk-medium)] shrink-0" strokeWidth={2} />
+              ) : (
+                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--risk-low)] shrink-0" strokeWidth={2} />
+              )}
+              <span>
+                {lang === "bn"
+                  ? `এই এলাকার গত ৬ ঘণ্টার মাঠ তথ্য (${toBnDigits(calibration.recentCount)} জন) মডেলের পূর্বাভাসের সাথে ${
+                      calibration.hasMismatch ? "মিলছে না" : "মিলছে"
+                    }`
+                  : `Last 6h field reports (${calibration.recentCount}) in this area ${
+                      calibration.hasMismatch ? "differ from" : "align with"
+                    } the model forecast`}
+              </span>
+            </div>
+            {calibration.hasMismatch && (
+              <span
+                data-testid="field-mismatch-badge"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--risk-medium)]/15 border border-[var(--risk-medium)]/40 text-[10.5px] font-semibold text-[var(--risk-medium)]"
+              >
+                {lang === "bn" ? "মডেল ও মাঠ তথ্যে অমিল" : "Model/field mismatch"}
+              </span>
+            )}
+          </div>
+        )}
+        <p className="text-[11px] text-[var(--text-muted)]">
+          {lang === "bn"
+            ? "এই তথ্য মডেলের নির্ভুলতা যাচাই ও উন্নত করতে ব্যবহৃত হবে"
+            : "This data is used to verify and improve model accuracy"}
+        </p>
       </div>
 
       {showForm && (

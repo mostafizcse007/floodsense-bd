@@ -1,32 +1,35 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
+  AlertTriangle,
+  ChevronDown,
   Clock,
-  CloudFog,
-  CloudLightning,
-  CloudRain,
+  Info,
   Loader2,
   RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
   SlidersHorizontal,
-  Sun,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AnimatedNumber,
+  CircularRiskGauge,
   CRAFT_EASE,
-  LiquidFloodGauge,
   LivePulseBeacon,
   playAlertChime,
-  SPRING_SNAPPY,
+  SafeMicroCelebration,
   VoiceEqualizer,
   WeatherParticles,
 } from "@/components/MotionPrimitives";
 import { usePrefs } from "@/components/PreferencesProvider";
+import {
+  computeExplainabilityFactors,
+  computeProbabilityRange,
+} from "@/lib/forecastInsights";
 import { LEVEL_BN, toBnDigits } from "@/lib/i18n";
 import type { LocationPackage } from "@/lib/types";
 
@@ -37,31 +40,9 @@ interface FarmerHeroCardProps {
   lastUpdatedAt?: number | null;
   shockMm: number;
   isSimulating?: boolean;
+  hasFieldMismatch?: boolean;
   onChangeShockMm: (mm: number) => void;
   onToggleDemoFlood: () => void;
-}
-
-const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTHS_BN = ["জানু", "ফেব্রু", "মার্চ", "এপ্রি", "মে", "জুন", "জুলা", "আগ", "সেপ্টে", "অক্টো", "নভে", "ডিসে"];
-
-function formatOutlookDate(isoDate: string, lang: "en" | "bn"): string {
-  const parts = isoDate.split("-");
-  if (parts.length !== 3) return lang === "bn" ? toBnDigits(isoDate.slice(5)) : isoDate.slice(5);
-  const mIdx = Number(parts[1]) - 1;
-  const day = Number(parts[2]);
-  if (Number.isNaN(mIdx) || mIdx < 0 || mIdx > 11 || Number.isNaN(day)) {
-    return lang === "bn" ? toBnDigits(isoDate.slice(5)) : isoDate.slice(5);
-  }
-  return lang === "bn"
-    ? `${toBnDigits(day)} ${MONTHS_BN[mIdx]}`
-    : `${MONTHS_EN[mIdx]} ${day}`;
-}
-
-function WeatherGlyph({ kind }: { kind: string }) {
-  if (kind === "fog") return <CloudFog className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />;
-  if (kind === "storm") return <CloudLightning className="w-4 h-4 text-[var(--risk-medium)]" strokeWidth={1.5} />;
-  if (kind === "rain") return <CloudRain className="w-4 h-4 text-[var(--accent)]" strokeWidth={1.5} />;
-  return <Sun className="w-4 h-4 text-[var(--risk-medium)]" strokeWidth={1.5} />;
 }
 
 function resolveCatchmentLabel(basin: string, upstreamName: string, lang: "en" | "bn"): string {
@@ -82,15 +63,15 @@ export default function FarmerHeroCard({
   lastUpdatedAt = null,
   shockMm,
   isSimulating = false,
+  hasFieldMismatch = false,
   onChangeShockMm,
   onToggleDemoFlood,
 }: FarmerHeroCardProps) {
   const { lang, t, fmt } = usePrefs();
-  const [stripMode, setStripMode] = useState<"hourly" | "daily">("hourly");
+  const shouldReduceMotion = useReducedMotion();
   const [showSimulator, setShowSimulator] = useState(false);
+  const [showExplainability, setShowExplainability] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [scrollState, setScrollState] = useState({ left: false, right: false });
   const [nowTs, setNowTs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -107,34 +88,7 @@ export default function FarmerHeroCard({
     };
   }, []);
 
-  const updateScrollCue = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const left = el.scrollLeft > 4;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
-    setScrollState((prev) =>
-      prev.left === left && prev.right === right ? prev : { left, right }
-    );
-  }, []);
-
-  useEffect(() => {
-    if (stripMode !== "hourly") return;
-    const raf = window.requestAnimationFrame(updateScrollCue);
-    window.addEventListener("resize", updateScrollCue);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener("resize", updateScrollCue);
-    };
-  }, [stripMode, pkg.hourly_strip, updateScrollCue]);
-
-  function scrollHourly(direction: -1 | 1) {
-    const el = scrollRef.current;
-    if (!el) return;
-    const step = Math.max(180, Math.round(el.clientWidth * 0.65));
-    el.scrollBy({ left: direction * step, behavior: "smooth" });
-  }
-
-  const { location, current, flood, advisories, hourly_strip, daily_forecast, shelters } = pkg;
+  const { location, current, flood, advisories, shelters } = pkg;
 
   const fallbackVerdict =
     flood.level === "High"
@@ -150,13 +104,6 @@ export default function FarmerHeroCard({
 
   const isSimulated = shockMm > 0 && !isReplay;
 
-  const levelDot =
-    flood.level === "High"
-      ? "bg-[var(--risk-high)]"
-      : flood.level === "Medium"
-      ? "bg-[var(--risk-medium)]"
-      : "bg-[var(--risk-low)]";
-
   const riskBadgeStyle =
     flood.level === "High"
       ? "text-[var(--risk-high)] bg-[var(--risk-high)]/12 border-[var(--risk-high)]/35"
@@ -166,6 +113,8 @@ export default function FarmerHeroCard({
 
   const levelLabel = lang === "bn" ? LEVEL_BN[flood.level] || flood.level : flood.level;
   const catchmentLabel = resolveCatchmentLabel(location.basin, location.upstream_name, lang);
+  const probRange = computeProbabilityRange(flood.probability);
+  const explainability = computeExplainabilityFactors(pkg);
 
   let freshnessText: string | null = null;
   if (isReplay) {
@@ -204,12 +153,19 @@ export default function FarmerHeroCard({
     window.speechSynthesis.speak(utter);
   }
 
-  const ambientGlow =
+  const heroTint =
     flood.level === "High"
-      ? "radial-gradient(circle at 85% 15%, rgba(229, 72, 77, 0.14), transparent 55%)"
+      ? "linear-gradient(135deg, color-mix(in srgb, var(--risk-high) 14%, var(--bg-card)) 0%, color-mix(in srgb, var(--risk-high) 5%, var(--bg-card)) 55%, var(--bg-card) 100%)"
       : flood.level === "Medium"
-      ? "radial-gradient(circle at 85% 15%, rgba(229, 160, 0, 0.12), transparent 55%)"
-      : "radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.10), transparent 55%)";
+      ? "linear-gradient(135deg, color-mix(in srgb, var(--risk-medium) 14%, var(--bg-card)) 0%, color-mix(in srgb, var(--risk-medium) 4%, var(--bg-card)) 55%, var(--bg-card) 100%)"
+      : "linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--bg-card)) 0%, color-mix(in srgb, var(--risk-low) 7%, var(--bg-card)) 55%, var(--bg-card) 100%)";
+
+  const heroBorder =
+    flood.level === "High"
+      ? "border-[var(--risk-high)]/40"
+      : flood.level === "Medium"
+      ? "border-[var(--risk-medium)]/40"
+      : "border-[var(--accent)]/25";
 
   const pulseColor =
     flood.level === "High"
@@ -218,18 +174,30 @@ export default function FarmerHeroCard({
       ? "var(--risk-medium)"
       : "var(--risk-low)";
 
+  const bannerTheme =
+    flood.level === "High"
+      ? "bg-[var(--risk-high)]/14 border-[var(--risk-high)]/45 text-[var(--text-primary)]"
+      : flood.level === "Medium"
+      ? "bg-[var(--risk-medium)]/14 border-[var(--risk-medium)]/45 text-[var(--text-primary)]"
+      : "bg-[var(--risk-low)]/10 border-[var(--risk-low)]/35 text-[var(--text-primary)]";
+
+  const BannerIcon =
+    flood.level === "High" ? ShieldAlert : flood.level === "Medium" ? AlertTriangle : ShieldCheck;
+
+  const isElevatedRisk = flood.level === "High" || flood.level === "Medium";
+  const showWaterMotif =
+    flood.level !== "Low" ||
+    advisories.seasonal?.regime === "monsoon" ||
+    current.weather_kind === "rain" ||
+    current.weather_kind === "storm";
+
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl surface-card surface-card-interactive p-5 sm:p-6 space-y-5 transition-opacity duration-200 ease-craft ${
-        isSimulated ? "border-[var(--risk-medium)]/50" : ""
+      style={{ background: heroTint }}
+      className={`relative overflow-hidden rounded-2xl surface-card surface-card-interactive p-6 sm:p-8 space-y-6 transition-opacity duration-200 ease-craft ${heroBorder} ${
+        isSimulated ? "ring-1 ring-[var(--risk-medium)]/50" : ""
       } ${isUpdating ? "opacity-75" : "opacity-100"}`}
     >
-      {/* Subtle ambient risk-reactive glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 transition-all duration-700"
-        style={{ background: ambientGlow }}
-      />
       <WeatherParticles kind={current.weather_kind} />
 
       {/* Location & Flood Status Header */}
@@ -283,8 +251,17 @@ export default function FarmerHeroCard({
             data-testid="hero-risk-badge"
             className={`text-[12px] font-medium px-2.5 py-1 rounded-[6px] border num-tabular transition-colors ${riskBadgeStyle}`}
           >
-            {levelLabel} {t.riskSuffix} · <AnimatedNumber value={Math.round(flood.probability * 100)} suffix="%" />
+            {levelLabel} {t.riskSuffix} · {fmt(probRange.lowPct)}–{fmt(probRange.highPct)}%
           </span>
+          {hasFieldMismatch && (
+            <span
+              data-testid="hero-field-mismatch-badge"
+              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-[6px] border border-[var(--risk-medium)]/45 bg-[var(--risk-medium)]/12 text-[var(--risk-medium)]"
+            >
+              <AlertTriangle className="w-3 h-3 shrink-0" strokeWidth={2} />
+              <span>{lang === "bn" ? "মডেল ও মাঠ তথ্যে অমিল" : "Model & field data differ"}</span>
+            </span>
+          )}
           {!isReplay && (
             <button
               type="button"
@@ -394,39 +371,181 @@ export default function FarmerHeroCard({
         )}
       </AnimatePresence>
 
-      {/* Main Weather + Flood Hero + Voice Alert Button */}
-      <div className="relative space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-baseline gap-4">
-            <span className="text-[48px] leading-none font-medium num-tabular text-[var(--text-primary)]">
-              <AnimatedNumber value={current.temp_c} suffix="°" />
+      {/* Main Weather + Circular Risk Gauge Hero */}
+      <div className="relative space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <div className="flex items-center gap-5">
+            <span className="text-[56px] sm:text-[68px] leading-none font-bold tracking-tight num-tabular text-[var(--text-primary)]">
+              <AnimatedNumber value={current.temp_c} suffix="°" startFromZeroOnMount />
             </span>
-            <div>
-              <div className="text-[16px] font-medium text-[var(--text-primary)]">
+            <div className="space-y-1">
+              <div className="text-[18px] sm:text-[20px] font-semibold text-[var(--text-primary)]">
                 {lang === "bn" ? current.weather_bn : current.weather_en}
               </div>
-              <div className="text-[13px] text-[var(--text-secondary)] num-tabular">
+              <div className="text-[13.5px] text-[var(--text-secondary)] num-tabular">
                 {t.feelsLike} <AnimatedNumber value={current.feels_like_c} suffix="°" /> · {t.highLow}{" "}
                 {fmt(current.temp_max_c, 0)}° / {fmt(current.temp_min_c, 0)}°
               </div>
+              <div className="text-[12px] text-[var(--text-muted)] num-tabular">
+                {lang === "bn" ? "৪৮ ঘণ্টায় বৃষ্টি" : "48h rainfall"}: {fmt(flood.forecast_rain_48h, 1)} mm
+              </div>
             </div>
           </div>
-          <LiquidFloodGauge probability={flood.probability} level={flood.level} />
+
+          <div className="flex flex-col items-end gap-2">
+            <CircularRiskGauge
+              probability={flood.probability}
+              lowProb={probRange.lowProb}
+              highProb={probRange.highProb}
+              level={flood.level}
+              levelLabel={levelLabel}
+            />
+            <button
+              type="button"
+              data-testid="toggle-explainability-btn"
+              aria-expanded={showExplainability}
+              onClick={() => setShowExplainability((v) => !v)}
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-card)]/85 hover:bg-[var(--bg-raised)] text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all"
+            >
+              <span>{lang === "bn" ? "কেন এই পূর্বাভাস?" : "Why this forecast?"}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                  showExplainability ? "rotate-180" : ""
+                }`}
+                strokeWidth={1.75}
+              />
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-start justify-between gap-3 pt-0.5">
-          <p data-testid="hero-verdict" className="text-[15px] font-medium text-[var(--text-primary)]">
-            {verdict}
-          </p>
+        <p className="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
+          <Info className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
+          <span>
+            {lang === "bn"
+              ? "পূর্বাভাসে অনিশ্চয়তা থাকে — এই পরিসীমা সম্ভাব্য ফলাফল দেখায় (আনুমানিক পরিসীমা)"
+              : "Forecasts carry uncertainty — this range shows possible outcomes (estimated range)"}
+          </span>
+        </p>
+
+        {/* Collapsible Explainability Panel */}
+        <AnimatePresence initial={false}>
+          {showExplainability && (
+            <motion.div
+              key="explainability-panel"
+              data-testid="explainability-panel"
+              initial={shouldReduceMotion ? false : { opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, height: 0 }}
+              transition={{ duration: 0.28, ease: CRAFT_EASE }}
+              className="overflow-hidden rounded-xl bg-[var(--bg-page)]/90 border border-[var(--border-hairline)]"
+            >
+              <div className="p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                    {lang === "bn" ? explainability.summaryBn : explainability.summaryEn}
+                  </p>
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[10.5px] text-[var(--text-muted)]"
+                    title={
+                      lang === "bn"
+                        ? "উপলব্ধ আবহাওয়া ও নদীর তথ্য থেকে আনুমানিক অবদান"
+                        : "Approximate contribution normalized from available telemetry"
+                    }
+                  >
+                    <Info className="w-3 h-3 text-[var(--accent)]" strokeWidth={1.75} />
+                    <span>{lang === "bn" ? "আনুমানিক অবদান" : "Approximate contribution"}</span>
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {explainability.factors.map((factor, idx) => {
+                    const barColor =
+                      factor.severity === "High"
+                        ? "var(--risk-high)"
+                        : factor.severity === "Medium"
+                        ? "var(--risk-medium)"
+                        : "var(--risk-low)";
+                    return (
+                      <div key={factor.id} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11.5px]">
+                          <span className="text-[var(--text-secondary)]">
+                            {lang === "bn" ? factor.labelBn : factor.labelEn}
+                          </span>
+                          <span className="font-semibold num-tabular text-[var(--text-primary)]">
+                            {fmt(factor.pct)}%
+                          </span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
+                          <motion.div
+                            className="h-full rounded-full"
+                            style={{ backgroundColor: barColor }}
+                            initial={shouldReduceMotion ? false : { width: 0 }}
+                            animate={{ width: `${factor.pct}%` }}
+                            transition={{
+                              duration: 0.45,
+                              delay: shouldReduceMotion ? 0 : idx * 0.1,
+                              ease: CRAFT_EASE,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Full-Width Colored Status Banner */}
+        <motion.div
+          animate={
+            isElevatedRisk && !shouldReduceMotion
+              ? {
+                  boxShadow: [
+                    `0 0 0 0px color-mix(in srgb, ${pulseColor} 0%, transparent)`,
+                    `0 0 18px 1px color-mix(in srgb, ${pulseColor} 28%, transparent)`,
+                    `0 0 0 0px color-mix(in srgb, ${pulseColor} 0%, transparent)`,
+                  ],
+                }
+              : undefined
+          }
+          transition={
+            isElevatedRisk && !shouldReduceMotion
+              ? { duration: 2.8, repeat: Infinity, ease: "easeInOut" }
+              : undefined
+          }
+          className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5 ${bannerTheme}`}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className="mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: `color-mix(in srgb, ${pulseColor} 18%, transparent)`,
+                color: pulseColor,
+              }}
+            >
+              <BannerIcon className="w-4.5 h-4.5" strokeWidth={2} />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-2">
+                <p data-testid="hero-verdict" className="text-[14.5px] sm:text-[15.5px] font-semibold leading-snug text-[var(--text-primary)]">
+                  {verdict}
+                </p>
+                <SafeMicroCelebration active={flood.level === "Low" && !isReplay} />
+              </div>
+            </div>
+          </div>
+
           <button
             type="button"
             data-testid="voice-alert-btn"
             onClick={toggleVoiceAlert}
             aria-label={speaking ? t.stopListening : t.listenAlert}
-            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[12px] font-medium shrink-0 transition-colors ${
+            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[12px] font-semibold shrink-0 active:scale-95 transition-all ${
               speaking
-                ? "bg-[var(--accent)]/15 border-[var(--accent)]/50 text-[var(--accent)]"
-                : "bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                ? "bg-[var(--accent)]/18 border-[var(--accent)]/60 text-[var(--accent)]"
+                : "bg-[var(--bg-card)]/85 hover:bg-[var(--bg-raised)] border-[var(--border-hairline)] text-[var(--text-primary)]"
             }`}
           >
             {speaking ? (
@@ -435,161 +554,32 @@ export default function FarmerHeroCard({
                 <VolumeX className="w-3.5 h-3.5" strokeWidth={1.75} />
               </>
             ) : (
-              <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <Volume2 className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
             )}
             <span>{speaking ? t.stopListening : t.listenAlert}</span>
           </button>
-        </div>
+        </motion.div>
       </div>
 
-      {/* 24h Hourly / 7-Day Strip */}
-      <div className="relative pt-5 border-t border-[var(--border-hairline)] space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center p-0.5 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] text-[12px]">
-            <button
-              type="button"
-              onClick={() => setStripMode("hourly")}
-              className={`relative h-7 px-3 rounded-[6px] font-medium transition-colors ${
-                stripMode === "hourly"
-                  ? "text-[var(--text-primary)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
-              }`}
-            >
-              {stripMode === "hourly" && (
-                <motion.span
-                  layoutId="hero-strip-tab"
-                  transition={SPRING_SNAPPY}
-                  className="absolute inset-0 rounded-[6px] bg-[var(--bg-card)] border border-[var(--border-hairline)] shadow-xs"
-                />
-              )}
-              <span className="relative z-10">{t.hourlyTab}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setStripMode("daily")}
-              className={`relative h-7 px-3 rounded-[6px] font-medium transition-colors ${
-                stripMode === "daily"
-                  ? "text-[var(--text-primary)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
-              }`}
-            >
-              {stripMode === "daily" && (
-                <motion.span
-                  layoutId="hero-strip-tab"
-                  transition={SPRING_SNAPPY}
-                  className="absolute inset-0 rounded-[6px] bg-[var(--bg-card)] border border-[var(--border-hairline)] shadow-xs"
-                />
-              )}
-              <span className="relative z-10">{t.dailyTab}</span>
-            </button>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[12px] text-[var(--text-muted)] num-tabular">
-              {lang === "bn" ? "বৃষ্টি" : "48h rain"} {fmt(flood.forecast_rain_48h, 1)} mm
-            </span>
-            {stripMode === "hourly" && (scrollState.left || scrollState.right) && (
-              <div className="inline-flex items-center gap-1">
-                <button
-                  type="button"
-                  data-testid="hourly-scroll-prev"
-                  aria-label={t.scrollPrevHours}
-                  disabled={!scrollState.left}
-                  onClick={() => scrollHourly(-1)}
-                  className="w-7 h-7 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-                </button>
-                <button
-                  type="button"
-                  data-testid="hourly-scroll-next"
-                  aria-label={t.scrollNextHours}
-                  disabled={!scrollState.right}
-                  onClick={() => scrollHourly(1)}
-                  className="w-7 h-7 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-                </button>
-              </div>
-            )}
-          </div>
+      {/* Subtle water-flow wave motif at bottom of Hero (flood/monsoon identity only) */}
+      {showWaterMotif && (
+        <div aria-hidden="true" className="pointer-events-none -mx-6 sm:-mx-8 -mb-6 sm:-mb-8 pt-1 opacity-30">
+          <svg viewBox="0 0 600 24" preserveAspectRatio="none" className="w-full h-4">
+            <path
+              d="M0 14 Q 75 4, 150 14 T 300 14 T 450 14 T 600 14 L 600 24 L 0 24 Z"
+              fill="var(--accent)"
+              fillOpacity="0.18"
+            />
+            <path
+              d="M0 18 Q 75 10, 150 18 T 300 18 T 450 18 T 600 18"
+              fill="none"
+              stroke="var(--accent)"
+              strokeOpacity="0.4"
+              strokeWidth="1.2"
+            />
+          </svg>
         </div>
-
-        {stripMode === "hourly" ? (
-          <div className="relative">
-            {/* Left Fade Mask */}
-            <div
-              className={`pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-[var(--bg-card)] to-transparent z-10 transition-opacity duration-150 ${
-                scrollState.left ? "opacity-100" : "opacity-0"
-              }`}
-            />
-
-            {/* Scrollable Snap Strip */}
-            <div
-              ref={scrollRef}
-              data-testid="hourly-strip"
-              onScroll={updateScrollCue}
-              className="flex gap-2 overflow-x-auto no-scrollbar snap-x snap-proximity scroll-smooth"
-            >
-              {hourly_strip.map((h) => (
-                <div
-                  key={h.time}
-                  className="min-w-[74px] sm:min-w-[76px] shrink-0 snap-start flex flex-col items-center p-2.5 rounded-xl bg-[var(--bg-page)] border border-[var(--border-hairline)] text-center"
-                >
-                  <span className="text-[12px] num-tabular text-[var(--text-muted)]">
-                    {lang === "bn" ? toBnDigits(h.time) : h.time}
-                  </span>
-                  <span className="my-2">
-                    <WeatherGlyph kind={h.weather_kind} />
-                  </span>
-                  <span className="text-[14px] font-medium num-tabular text-[var(--text-primary)]">
-                    {fmt(h.temp_c, 0)}°
-                  </span>
-                  <span className="mt-1 text-[11px] num-tabular text-[var(--accent)]">
-                    {fmt(h.precip_prob)}%
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Right Fade Mask */}
-            <div
-              className={`pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[var(--bg-card)] to-transparent z-10 transition-opacity duration-150 ${
-                scrollState.right ? "opacity-100" : "opacity-0"
-              }`}
-            />
-          </div>
-        ) : (
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
-            {daily_forecast.map((d, idx) => {
-              const label =
-                !isReplay && idx === 0
-                  ? t.todayLabel
-                  : !isReplay && idx === 1
-                  ? t.tomorrowLabel
-                  : formatOutlookDate(d.date, lang);
-              return (
-                <div
-                  key={d.date}
-                  className="flex flex-col items-center p-2.5 rounded-xl bg-[var(--bg-page)] border border-[var(--border-hairline)] text-center"
-                >
-                  <span className="text-[12px] text-[var(--text-secondary)] whitespace-nowrap">
-                    {label}
-                  </span>
-                  <span className="my-2">
-                    <WeatherGlyph kind={d.weather_kind} />
-                  </span>
-                  <span className="text-[12px] num-tabular text-[var(--text-primary)] whitespace-nowrap">
-                    {fmt(d.temp_max_c, 0)}° / {fmt(d.temp_min_c, 0)}°
-                  </span>
-                  <span className="mt-1 text-[11px] num-tabular text-[var(--accent)]">
-                    {fmt(d.precip_sum_mm, 0)}mm
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

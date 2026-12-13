@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, Loader2, MapPin, Search } from "lucide-react";
+import { MagneticButton } from "@/components/MotionPrimitives";
 import { usePrefs } from "@/components/PreferencesProvider";
 import { searchBdPlaces } from "@/lib/api";
 import { normalizeSearchQuery, searchLocalDistricts } from "@/lib/searchIndex";
@@ -219,7 +220,7 @@ export default function PlaceSearchBar({
               : `${activeLabel} · Search place`
           }
           aria-label={t.searchPlaceholder}
-          className="h-9 w-56 sm:w-72 pl-9 pr-8 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+          className="h-9 w-56 sm:w-72 pl-9 pr-8 rounded-lg bg-[var(--bg-card)] border border-[var(--border-hairline)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/25 transition-all"
         />
         {searching && (
           <Loader2
@@ -229,11 +230,11 @@ export default function PlaceSearchBar({
         )}
       </div>
 
-      <button
+      <MagneticButton
         type="button"
         onClick={onDetectGps}
         disabled={detectingGps}
-        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-primary)] transition-colors whitespace-nowrap"
+        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] hover:border-[var(--accent)]/45 hover:shadow-[0_0_16px_rgba(56,189,248,0.2)] text-[12px] font-medium text-[var(--text-primary)] whitespace-nowrap"
       >
         {detectingGps ? (
           <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" strokeWidth={1.5} />
@@ -243,7 +244,7 @@ export default function PlaceSearchBar({
         <span className="hidden sm:inline">
           {detectingGps ? t.detecting : t.detectMyPlace}
         </span>
-      </button>
+      </MagneticButton>
 
       {open && (
         <div
