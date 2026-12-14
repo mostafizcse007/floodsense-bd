@@ -94,7 +94,7 @@ export default function HydrographChart({
     : t.hydrographTitle(riverName);
 
   return (
-    <div className="rounded-2xl surface-card surface-card-interactive p-4 sm:p-5 space-y-3">
+    <div className="rounded-2xl surface-card p-4 sm:p-5 space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">

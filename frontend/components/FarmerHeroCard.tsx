@@ -152,7 +152,7 @@ export default function FarmerHeroCard({
   return (
     <div
       style={{ background: heroTint }}
-      className={`relative overflow-hidden rounded-2xl surface-card surface-card-interactive p-6 sm:p-8 space-y-6 transition-opacity duration-200 ease-craft ${heroBorder} ${
+      className={`relative overflow-hidden rounded-2xl surface-card p-5 sm:p-8 space-y-6 transition-opacity duration-200 ease-craft ${heroBorder} ${
         isSimulated ? "ring-1 ring-[var(--risk-medium)]/50" : ""
       } ${isUpdating ? "opacity-75" : "opacity-100"}`}
     >
@@ -177,7 +177,7 @@ export default function FarmerHeroCard({
               {(freshnessText || isUpdating) && (
                 <div
                   data-testid="freshness-badge"
-                  className="inline-flex items-center gap-1.5 text-[11px] num-tabular text-[var(--text-muted)]"
+                  className="inline-flex items-center gap-1.5 text-[12px] num-tabular text-[var(--text-muted)]"
                 >
                   {isUpdating ? (
                     <>
@@ -195,7 +195,8 @@ export default function FarmerHeroCard({
               {isSimulated && (
                 <span
                   data-testid="simulation-mode-badge"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[var(--risk-medium)]/15 border border-[var(--risk-medium)]/40 text-[10.5px] font-semibold tracking-wide text-[var(--risk-medium)] num-tabular"
+                  aria-live="polite"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[var(--risk-medium)]/15 border border-[var(--risk-medium)]/40 text-[12px] font-semibold tracking-wide text-[var(--risk-medium)] num-tabular"
                 >
                   {t.simulationModeBadge} · +{fmt(shockMm)} mm
                 </span>
@@ -204,19 +205,19 @@ export default function FarmerHeroCard({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <span
             data-testid="hero-risk-badge"
-            className={`text-[12px] font-medium px-2.5 py-1 rounded-[6px] border num-tabular transition-colors ${riskBadgeStyle}`}
+            className={`text-[12px] font-medium px-2.5 py-1.5 rounded-[6px] border num-tabular transition-colors ${riskBadgeStyle}`}
           >
             {levelLabel} {t.riskSuffix} · {fmt(probRange.lowPct)}–{fmt(probRange.highPct)}%
           </span>
           {hasFieldMismatch && (
             <span
               data-testid="hero-field-mismatch-badge"
-              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-[6px] border border-[var(--risk-medium)]/45 bg-[var(--risk-medium)]/12 text-[var(--risk-medium)]"
+              className="inline-flex items-center gap-1 text-[12px] font-medium px-2.5 py-1.5 rounded-[6px] border border-[var(--risk-medium)]/45 bg-[var(--risk-medium)]/12 text-[var(--risk-medium)]"
             >
-              <AlertTriangle className="w-3 h-3 shrink-0" strokeWidth={2} />
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
               <span>{lang === "bn" ? "মডেল ও মাঠ তথ্যে অমিল" : "Model & field data differ"}</span>
             </span>
           )}
@@ -225,7 +226,7 @@ export default function FarmerHeroCard({
               type="button"
               data-testid="toggle-whatif-btn"
               onClick={() => setShowSimulator((v) => !v)}
-              className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[12px] font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border text-[12px] font-medium active:scale-95 transition-all ${
                 showSimulator || isSimulated
                   ? "bg-[var(--bg-raised)] border-[var(--border-strong)] text-[var(--text-primary)]"
                   : "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)]"
@@ -238,7 +239,7 @@ export default function FarmerHeroCard({
           <button
             type="button"
             onClick={onToggleDemoFlood}
-            className="h-8 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all"
           >
             {isReplay ? t.exitTestReplay : t.quickTestReplay}
           </button>
@@ -457,6 +458,7 @@ export default function FarmerHeroCard({
 
         {/* Full-Width Colored Status Banner */}
         <motion.div
+          aria-live="polite"
           animate={
             isElevatedRisk && !shouldReduceMotion
               ? {

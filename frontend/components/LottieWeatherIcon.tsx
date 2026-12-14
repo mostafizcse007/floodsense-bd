@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Cloud, CloudFog, CloudLightning, CloudRain, Sun } from "lucide-react";
 import { useReducedMotion } from "motion/react";
@@ -60,6 +60,10 @@ export default function LottieWeatherIcon({
   const key = resolveLottieKey(kind);
   const [animData, setAnimData] = useState<object | null>(() => lottieCache.get(key) ?? null);
   const resolvedData = lottieCache.get(key) ?? animData;
+  const clonedData = useMemo(
+    () => (resolvedData ? structuredClone(resolvedData) : null),
+    [resolvedData]
+  );
   const hostRef = React.useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
@@ -127,7 +131,7 @@ export default function LottieWeatherIcon({
     };
   }, [key, shouldReduceMotion]);
 
-  if (shouldReduceMotion || !resolvedData) {
+  if (shouldReduceMotion || !clonedData) {
     return (
       <span
         ref={hostRef}
@@ -148,7 +152,8 @@ export default function LottieWeatherIcon({
       aria-hidden="true"
     >
       <LottiePlayer
-        src={resolvedData}
+        key={key}
+        src={clonedData}
         loop
         autoplay
         style={{ width: size, height: size }}

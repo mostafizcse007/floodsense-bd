@@ -211,7 +211,7 @@ export default function FarmerConditionsAndActions({
     >
       {/* TIER 2: Farmer Action Cards (Seasonal + Crop/Spray + Nearest Safe Shelter) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl surface-card surface-card-interactive p-4 space-y-2.5">
+        <div className="rounded-xl surface-card p-4 space-y-2.5">
           <div className="flex items-center gap-2.5 text-[13px] font-semibold text-[var(--text-primary)]">
             {seasonal.icon}
             <span>{seasonal.title}</span>
@@ -221,7 +221,7 @@ export default function FarmerConditionsAndActions({
           </p>
         </div>
 
-        <div className="rounded-xl surface-card surface-card-interactive p-4 space-y-2.5">
+        <div className="rounded-xl surface-card p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 text-[13px] font-semibold text-[var(--text-primary)]">
               <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -229,7 +229,7 @@ export default function FarmerConditionsAndActions({
               </span>
               <span>{t.sprayCardTitle}</span>
             </div>
-            <span className={`text-[11px] font-medium px-2 py-0.5 rounded ${sprayBadgeClass}`}>
+            <span className={`text-[12px] font-medium px-2 py-0.5 rounded ${sprayBadgeClass}`}>
               {sprayStatusLabel}
             </span>
           </div>
@@ -238,7 +238,7 @@ export default function FarmerConditionsAndActions({
           </p>
         </div>
 
-        <div className="rounded-xl surface-card surface-card-interactive p-4 flex flex-col justify-between gap-3">
+        <div className="rounded-xl surface-card p-4 flex flex-col justify-between gap-3">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 text-[13px] font-semibold text-[var(--text-primary)]">
@@ -277,7 +277,7 @@ export default function FarmerConditionsAndActions({
               href={`https://www.google.com/maps/dir/?api=1&destination=${topShelter.lat},${topShelter.lon}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--accent)] active:scale-95 transition-all"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--accent)] active:scale-95 transition-all"
             >
               <span>{lang === "bn" ? "দিকনির্দেশনা (Maps)" : "Directions"}</span>
               <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -288,7 +288,7 @@ export default function FarmerConditionsAndActions({
 
       {/* TIER 2: Secondary Hydrology Cards (River Level + Upstream Rainfall) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="rounded-xl surface-card surface-card-interactive p-4 space-y-2.5">
+        <div className="rounded-xl surface-card p-4 space-y-2.5">
           <div className="flex items-center justify-between text-[12.5px] font-medium text-[var(--text-secondary)]">
             <span>
               {isDrainageIndex
@@ -322,7 +322,7 @@ export default function FarmerConditionsAndActions({
           )}
         </div>
 
-        <div className="rounded-xl surface-card surface-card-interactive p-4 space-y-2.5">
+        <div className="rounded-xl surface-card p-4 space-y-2.5">
           <div className="flex items-center justify-between text-[12.5px] font-medium text-[var(--text-secondary)]">
             <span>{t.upstreamTile}</span>
             <span className="w-7 h-7 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
@@ -348,7 +348,9 @@ export default function FarmerConditionsAndActions({
               <Droplets className="w-3.5 h-3.5" strokeWidth={2} />
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] text-[var(--text-muted)] truncate">{t.humidityDewTile}</div>
+              <div className="text-[12px] text-[var(--text-muted)] whitespace-nowrap">
+                {lang === "bn" ? "আর্দ্রতা" : "Humidity"}
+              </div>
               <div className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
                 {fmt(current.humidity)}%
               </div>
@@ -361,8 +363,8 @@ export default function FarmerConditionsAndActions({
               <Snowflake className="w-3.5 h-3.5" strokeWidth={2} />
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] text-[var(--text-muted)] truncate">
-                {lang === "bn" ? "শিশির বিন্দু" : "Dew point"}
+              <div className="text-[12px] text-[var(--text-muted)] whitespace-nowrap">
+                {lang === "bn" ? "শিশির" : "Dew point"}
               </div>
               <div className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
                 {fmt(current.dew_point_c, 1)}°C
@@ -376,9 +378,11 @@ export default function FarmerConditionsAndActions({
               <Wind className="w-3.5 h-3.5" strokeWidth={2} />
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] text-[var(--text-muted)] truncate">{t.windGustTile}</div>
+              <div className="text-[12px] text-[var(--text-muted)] whitespace-nowrap">
+                {lang === "bn" ? "বাতাস" : "Wind"}
+              </div>
               <div className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
-                {fmt(current.wind_kmh, 1)} <span className="text-[11px] font-normal text-[var(--text-muted)]">km/h</span>
+                {fmt(current.wind_kmh, 1)} <span className="text-[12px] font-normal text-[var(--text-muted)]">km/h</span>
               </div>
             </div>
           </div>
@@ -389,9 +393,11 @@ export default function FarmerConditionsAndActions({
               <Eye className="w-3.5 h-3.5" strokeWidth={2} />
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] text-[var(--text-muted)] truncate">{t.visibilityTile}</div>
+              <div className="text-[12px] text-[var(--text-muted)] whitespace-nowrap">
+                {lang === "bn" ? "দৃশ্যমানতা" : "Visibility"}
+              </div>
               <div className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">
-                {fmt(current.visibility_km, 1)} <span className="text-[11px] font-normal text-[var(--text-muted)]">km</span>
+                {fmt(current.visibility_km, 1)} <span className="text-[12px] font-normal text-[var(--text-muted)]">km</span>
               </div>
             </div>
           </div>
@@ -402,7 +408,9 @@ export default function FarmerConditionsAndActions({
               <CloudFog className="w-3.5 h-3.5" strokeWidth={2} />
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] text-[var(--text-muted)] truncate">{t.airCropTile}</div>
+              <div className="text-[12px] text-[var(--text-muted)] whitespace-nowrap">
+                {lang === "bn" ? "বায়ু মান" : "Air quality"}
+              </div>
               {current.us_aqi !== null && aqiMeta ? (
                 <div className="flex items-center gap-1.5">
                   <span data-testid="aqi-badge" className="text-[14px] font-semibold num-tabular text-[var(--text-primary)]">

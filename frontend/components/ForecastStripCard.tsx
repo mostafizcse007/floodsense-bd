@@ -79,7 +79,7 @@ export default function ForecastStripCard({
 
   return (
     <div
-      className={`rounded-2xl surface-card surface-card-interactive p-4 sm:p-5 space-y-3.5 transition-opacity duration-200 ease-craft ${
+      className={`rounded-2xl surface-card p-4 sm:p-5 space-y-3.5 transition-opacity duration-200 ease-craft ${
         isUpdating ? "opacity-75" : "opacity-100"
       }`}
     >
@@ -135,9 +135,9 @@ export default function ForecastStripCard({
                 aria-label={t.scrollPrevHours}
                 disabled={!scrollState.left}
                 onClick={() => scrollHourly(-1)}
-                className="w-7 h-7 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-35 disabled:cursor-not-allowed active:scale-95 transition-all"
+                className="w-11 h-11 sm:w-7 sm:h-7 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-35 disabled:cursor-not-allowed active:scale-95 transition-all"
               >
-                <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <ChevronLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" strokeWidth={1.75} />
               </button>
               <button
                 type="button"
@@ -145,9 +145,9 @@ export default function ForecastStripCard({
                 aria-label={t.scrollNextHours}
                 disabled={!scrollState.right}
                 onClick={() => scrollHourly(1)}
-                className="w-7 h-7 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-35 disabled:cursor-not-allowed active:scale-95 transition-all"
+                className="w-11 h-11 sm:w-7 sm:h-7 rounded-lg bg-[var(--bg-page)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-raised)] disabled:opacity-35 disabled:cursor-not-allowed active:scale-95 transition-all"
               >
-                <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <ChevronRight className="w-4 h-4 sm:w-3.5 sm:h-3.5" strokeWidth={1.75} />
               </button>
             </div>
           )}

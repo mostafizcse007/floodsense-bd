@@ -1348,13 +1348,13 @@ export default function BangladeshMap({
       {/* Interactive Legend Footer */}
       <div
         data-testid="map-legend"
-        className="flex flex-wrap items-center gap-2 px-5 py-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-card)] text-[11.5px] text-[var(--text-secondary)]"
+        className="flex flex-wrap items-center gap-2 px-5 py-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-card)] text-[12px] text-[var(--text-secondary)]"
       >
         <button
           type="button"
           onClick={() => toggleRiskLayer("High")}
           aria-pressed={riskLayers.High}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border transition-all active:scale-95 ${
             riskLayers.High
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
               : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
@@ -1366,7 +1366,7 @@ export default function BangladeshMap({
           type="button"
           onClick={() => toggleRiskLayer("Medium")}
           aria-pressed={riskLayers.Medium}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border transition-all active:scale-95 ${
             riskLayers.Medium
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
               : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
@@ -1378,7 +1378,7 @@ export default function BangladeshMap({
           type="button"
           onClick={() => toggleRiskLayer("Low")}
           aria-pressed={riskLayers.Low}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border transition-all active:scale-95 ${
             riskLayers.Low
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
               : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
@@ -1390,7 +1390,7 @@ export default function BangladeshMap({
           type="button"
           onClick={() => setShowUpstream((v) => !v)}
           aria-pressed={showUpstream}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border transition-all active:scale-95 ${
             showUpstream || showDem
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
               : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
@@ -1403,7 +1403,7 @@ export default function BangladeshMap({
           data-testid="legend-shelters"
           onClick={() => setShowShelters((v) => !v)}
           aria-pressed={showShelters}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border transition-all active:scale-95 ${
             showShelters
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
               : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"
@@ -1424,7 +1424,7 @@ export default function BangladeshMap({
           data-testid="legend-reports"
           onClick={() => setShowReports((v) => !v)}
           aria-pressed={showReports}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border transition-all active:scale-95 ${
             showReports
               ? "bg-[var(--bg-page)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
               : "bg-transparent border-[var(--border-hairline)]/60 text-[var(--text-muted)] line-through decoration-[var(--text-muted)]/60 hover:text-[var(--text-primary)]"

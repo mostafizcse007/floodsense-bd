@@ -170,7 +170,7 @@ export default function CrowdsourcedFeed({
         background:
           "linear-gradient(135deg, color-mix(in srgb, #f59e0b 8%, var(--bg-card)) 0%, var(--bg-card) 70%)",
       }}
-      className="rounded-2xl surface-card surface-card-interactive border-amber-500/25 p-5 space-y-3.5"
+      className="rounded-2xl surface-card border-amber-500/25 p-5 space-y-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
@@ -198,7 +198,7 @@ export default function CrowdsourcedFeed({
               <button
                 type="button"
                 onClick={() => setScope("district")}
-                className={`h-6 px-2 rounded-[4px] font-medium active:scale-95 transition-all ${
+                className={`min-h-[36px] sm:min-h-0 sm:h-6 px-2.5 sm:px-2 rounded-[4px] font-medium active:scale-95 transition-all ${
                   scope === "district"
                     ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"
                     : "text-[var(--text-muted)]"
@@ -209,7 +209,7 @@ export default function CrowdsourcedFeed({
               <button
                 type="button"
                 onClick={() => setScope("all")}
-                className={`h-6 px-2 rounded-[4px] font-medium active:scale-95 transition-all ${
+                className={`min-h-[36px] sm:min-h-0 sm:h-6 px-2.5 sm:px-2 rounded-[4px] font-medium active:scale-95 transition-all ${
                   scope === "all"
                     ? "bg-[var(--bg-raised)] text-[var(--text-primary)]"
                     : "text-[var(--text-muted)]"
@@ -225,7 +225,7 @@ export default function CrowdsourcedFeed({
           type="button"
           data-testid="toggle-add-report-btn"
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-primary)] active:scale-95 transition-all hover:opacity-90"
+          className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-[var(--bg-raised)] border border-[var(--border-hairline)] text-[12px] font-medium text-[var(--text-primary)] active:scale-95 transition-all hover:opacity-90"
         >
           <Plus className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
           <span>{showForm ? t.cancel : t.addReport(activeName)}</span>

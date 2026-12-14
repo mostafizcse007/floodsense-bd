@@ -83,7 +83,7 @@ export default function TelegramAlertCard({
         background:
           "linear-gradient(135deg, color-mix(in srgb, #0ea5e9 9%, var(--bg-card)) 0%, var(--bg-card) 65%, color-mix(in srgb, #14b8a6 7%, var(--bg-card)) 100%)",
       }}
-      className="rounded-2xl surface-card surface-card-interactive border-sky-500/25 p-5 space-y-4"
+      className="rounded-2xl surface-card border-sky-500/25 p-5 space-y-4"
     >
       {/* Header with larger icon badge & aggregate subscriber count */}
       <div className="flex flex-wrap items-center justify-between gap-2">
